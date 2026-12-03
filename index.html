@@ -1,28 +1,86 @@
 <!DOCTYPE html>
-<!-- Dot Collector starter page. Published with GitHub Pages. -->
+<!-- Dot Collector. Published with GitHub Pages. -->
 <html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Dot Collector</title>
-  <style>
-    body {
-      font-family: -apple-system, system-ui, sans-serif;
-      font-size: 1.25rem;
-      line-height: 1.5;
-      margin: 2rem;
-      color: #1a1a1a;
-      background: #ffffff;
-    }
-    @media (prefers-color-scheme: dark) {
-      body { color: #f2f2f2; background: #121212; }
-    }
-  </style>
+  <link rel="stylesheet" href="styles.css?v=2026-12-03b">
+  <script src="vendor/supabase-js-2.120.0.js" defer></script>
+  <script src="app.js?v=2026-12-03b" defer></script>
 </head>
 <body>
   <main>
     <h1>Dot Collector</h1>
-    <p>Coming soon.</p>
+
+    <p id="loading">Loading…</p>
+
+    <!-- Screen 1: sign in -->
+    <section id="signin-screen" aria-labelledby="signin-heading" hidden>
+      <h2 id="signin-heading" tabindex="-1">Sign in</h2>
+      <p id="signin-note" class="note" hidden></p>
+      <form id="signin-form" novalidate>
+        <div class="field">
+          <label for="signin-email">Email</label>
+          <input id="signin-email" name="email" type="email" autocomplete="username"
+                 autocapitalize="none" autocorrect="off" spellcheck="false"
+                 aria-describedby="signin-error">
+        </div>
+        <div class="field">
+          <label for="signin-password">Password</label>
+          <input id="signin-password" name="password" type="password" autocomplete="current-password"
+                 autocapitalize="none" autocorrect="off" spellcheck="false"
+                 aria-describedby="signin-error">
+          <button type="button" class="toggle" data-toggles="signin-password" aria-pressed="false">Show password</button>
+        </div>
+        <p id="signin-error" class="error" role="alert"></p>
+        <button type="submit" class="primary">Sign in</button>
+      </form>
+      <button type="button" id="forgot-button" class="secondary">Forgot password?</button>
+    </section>
+
+    <!-- Screen 2: ask for a reset link -->
+    <section id="reset-screen" aria-labelledby="reset-heading" hidden>
+      <h2 id="reset-heading" tabindex="-1">Reset your password</h2>
+      <p>Enter your email address and we'll send you a link to choose a new password.</p>
+      <form id="reset-form" novalidate>
+        <div class="field">
+          <label for="reset-email">Email</label>
+          <input id="reset-email" name="email" type="email" autocomplete="username"
+                 autocapitalize="none" autocorrect="off" spellcheck="false"
+                 aria-describedby="reset-error">
+        </div>
+        <p id="reset-error" class="error" role="alert"></p>
+        <p id="reset-status" class="status" role="status"></p>
+        <button type="submit" class="primary">Send reset link</button>
+      </form>
+      <button type="button" id="back-button" class="secondary">Back to sign in</button>
+    </section>
+
+    <!-- Screen 3: choose a new password, reached from the reset email -->
+    <section id="newpass-screen" aria-labelledby="newpass-heading" hidden>
+      <h2 id="newpass-heading" tabindex="-1">Choose a new password</h2>
+      <form id="newpass-form" novalidate>
+        <div class="field">
+          <label for="newpass-password">New password</label>
+          <input id="newpass-password" name="password" type="password" autocomplete="new-password"
+                 autocapitalize="none" autocorrect="off" spellcheck="false"
+                 aria-describedby="newpass-hint newpass-error">
+          <p id="newpass-hint" class="note">At least 8 characters.</p>
+          <button type="button" class="toggle" data-toggles="newpass-password" aria-pressed="false">Show password</button>
+        </div>
+        <p id="newpass-error" class="error" role="alert"></p>
+        <button type="submit" class="primary">Save new password</button>
+      </form>
+    </section>
+
+    <!-- Screen 4: signed in -->
+    <section id="welcome-screen" aria-labelledby="welcome-heading" hidden>
+      <h2 id="welcome-heading" tabindex="-1">Welcome</h2>
+      <p id="welcome-note" class="note" hidden></p>
+      <p>Your puzzles are coming soon.</p>
+      <button type="button" id="signout-button" class="secondary">Sign out</button>
+    </section>
   </main>
 </body>
 </html>

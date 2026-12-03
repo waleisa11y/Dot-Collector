@@ -1,0 +1,87 @@
+/* Dot Collector styles. Text sizes are at least 16px so iPhone doesn't zoom into fields. */
+:root {
+  --text: #1a1a1a;
+  --bg: #ffffff;
+  --muted: #4a4a4a;
+  --border: #595959;
+  --accent: #0b57d0;
+  --accent-text: #ffffff;
+  --error: #b00020;
+  --focus: #0b57d0;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --text: #f2f2f2;
+    --bg: #121212;
+    --muted: #c8c8c8;
+    --border: #a0a0a0;
+    --accent: #8ab4f8;
+    --accent-text: #121212;
+    --error: #ff8a80;
+    --focus: #8ab4f8;
+  }
+}
+
+body {
+  font-family: -apple-system, system-ui, sans-serif;
+  font-size: 1.25rem;
+  line-height: 1.5;
+  margin: 2rem;
+  color: var(--text);
+  background: var(--bg);
+}
+main { max-width: 32rem; }
+
+[hidden] { display: none !important; }
+
+h2:focus { outline: none; }
+h2:focus-visible { outline: 3px solid var(--focus); outline-offset: 4px; }
+
+.field { margin-bottom: 1.25rem; }
+label { display: block; font-weight: 600; margin-bottom: 0.25rem; }
+
+input {
+  font: inherit;
+  color: inherit;
+  background: var(--bg);
+  width: 100%;
+  box-sizing: border-box;
+  padding: 0.6rem 0.75rem;
+  border: 2px solid var(--border);
+  border-radius: 6px;
+}
+input[aria-invalid="true"] { border-color: var(--error); border-width: 3px; }
+
+button {
+  font: inherit;
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0.5rem 1rem;
+  border-radius: 6px;
+  cursor: pointer;
+}
+button.primary {
+  background: var(--accent);
+  color: var(--accent-text);
+  border: 2px solid var(--accent);
+  font-weight: 600;
+}
+button.secondary, button.toggle {
+  background: transparent;
+  color: var(--text);
+  border: 2px solid var(--border);
+}
+button.toggle { margin-top: 0.5rem; }
+button.toggle[aria-pressed="true"] { border-width: 3px; font-weight: 600; }
+#forgot-button, #back-button { margin-top: 1.5rem; }
+
+input:focus-visible, button:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.error { color: var(--error); font-weight: 600; margin: 0 0 1rem; }
+/* Empty live regions stay in the page (not display: none) so VoiceOver hears new text. */
+.error:empty, .status:empty { margin: 0; }
+.status { margin: 0 0 1rem; }
+.note { color: var(--muted); margin: 0.25rem 0 0; }

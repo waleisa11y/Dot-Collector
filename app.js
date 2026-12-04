@@ -1,4 +1,4 @@
-// Dot Collector: sign-in, password reset and the signed-in screen (CG-06).
+// Dot Collector: sign-in, password reset (CG-06) and word entry (CG-07).
 // Only the project address and the publishable key belong here. Never a secret key.
 'use strict';
 
@@ -93,6 +93,9 @@ function showWelcome(user, note = '', focusHeading = true) {
   const name = firstName(user);
   $('welcome-heading').textContent = name ? `Welcome, ${name}` : 'Welcome';
   showNote('welcome-note', note);
+  restoreChoices();
+  clearResult();
+  $('word-input').value = '';
   showScreen('welcome-screen', { focusHeading });
 }
 
@@ -223,6 +226,181 @@ $('newpass-form').addEventListener('submit', async (event) => {
     showError('newpass-error', friendlyError(err));
   } finally {
     busy = false;
+  }
+});
+
+// ---------- Word entry (CG-07) ----------
+
+// Word results are read through one assertive announcer, as in Word Thread:
+// empty it, then set the text on the next tick, so a repeated message is read again.
+function announce(text) {
+  const el = $('announcer');
+  el.textContent = '';
+  setTimeout(() => { el.textContent = text; }, ANNOUNCE_DELAY_MS);
+}
+
+// The last puzzle and code are remembered on this device only.
+const STORE_PUZZLE = 'dotcollector.puzzle';
+const STORE_CODE = 'dotcollector.code';
+
+function remembered(key, allowed, fallback) {
+  try {
+    const value = localStorage.getItem(key);
+    return allowed.includes(value) ? value : fallback;
+  } catch { return fallback; }
+}
+
+function remember(key, value) {
+  try { localStorage.setItem(key, value); } catch { /* private mode: just don't remember */ }
+}
+
+function checkedValue(name) {
+  const el = document.querySelector(`input[name="${name}"]:checked`);
+  return el ? el.value : '';
+}
+
+function currentBank() {
+  return checkedValue('puzzle') === '8cell' ? `8cell-${checkedValue('code')}` : 'sliding';
+}
+
+function setChoice(name, value) {
+  const el = document.querySelector(`input[name="${name}"][value="${value}"]`);
+  if (el) el.checked = true;
+}
+
+function showCodeGroup() {
+  $('code-group').hidden = checkedValue('puzzle') !== '8cell';
+}
+
+function clearResult() {
+  $('result').hidden = true;
+  $('result-text').textContent = '';
+  $('result-hints-list').replaceChildren();
+}
+
+function restoreChoices() {
+  setChoice('puzzle', remembered(STORE_PUZZLE, ['sliding', '8cell'], 'sliding'));
+  setChoice('code', remembered(STORE_CODE, ['ueb', 'ebae'], 'ueb'));
+  showCodeGroup();
+}
+
+document.querySelectorAll('input[name="puzzle"], input[name="code"]').forEach((radio) => {
+  radio.addEventListener('change', () => {
+    remember(STORE_PUZZLE, checkedValue('puzzle'));
+    remember(STORE_CODE, checkedValue('code'));
+    showCodeGroup();
+    clearResult(); // the last result belonged to the other puzzle
+  });
+});
+
+const countFormat = new Intl.NumberFormat('en-US');
+const listFormat = new Intl.ListFormat('en', { style: 'long', type: 'conjunction' });
+const plural = (n, one, many) => `${countFormat.format(n)} ${n === 1 ? one : many}`;
+
+function resultMessage(r) {
+  const progress = `${countFormat.format(r.found)} of ${countFormat.format(r.total)}, ${r.percent} percent.`;
+  if (r.result === 'found') return `${r.word}, new word! ${progress}`;
+  if (r.result === 'already_found') return `${r.word}, already found. ${progress}`;
+  return `${r.word}, not in this puzzle. ${progress}`;
+}
+
+// Short bank names, so a list of them reads clearly.
+const BANK_NAMES = { 'sliding': 'Sliding', '8cell-ueb': '8-cell UEB', '8cell-ebae': '8-cell EBAE' };
+
+function fillHints(listId, noneId, hints) {
+  $(listId).replaceChildren(...hints.map((h) => {
+    const li = document.createElement('li');
+    li.textContent = h;
+    return li;
+  }));
+  $(listId).hidden = !hints.length;
+  $(noneId).hidden = hints.length > 0;
+}
+
+function showResult(r, bank, typed) {
+  // The database sends a word that isn't in the bank in capitals, which VoiceOver
+  // may spell out. Use what she typed instead, in lowercase.
+  if (r.result === 'not_in_bank') r.word = typed.toLowerCase();
+  const message = resultMessage(r);
+  const known = r.result === 'found' || r.result === 'already_found';
+
+  // Other banks the word is in, leaving out the one she's playing.
+  const others = known ? (r.banks || []).filter((b) => b.id !== bank).map((b) => BANK_NAMES[b.id] || b.name) : [];
+  const banksText = others.length ? `Also in: ${listFormat.format(others)}.` : '';
+  const hintsUsed = r.hints_used || 0;
+  const countsText = hintsUsed
+    ? `${plural(hintsUsed, 'hint', 'hints')}, ${plural(r.guesses || 0, 'guess', 'guesses')}.`
+    : 'No hints used.';
+  const hints = known ? (r.hints || []) : [];
+
+  // The same result stays on the page below the field, to swipe back to later.
+  $('result-text').textContent = message;
+  $('result-banks').textContent = banksText;
+  $('result-banks').hidden = !banksText;
+  $('result-counts').textContent = countsText;
+  $('result-counts').hidden = !known;
+  $('result-hints-heading').textContent = `Hints for ${r.word}`;
+  fillHints('result-hints-list', 'result-hints-none', hints);
+  $('result-hints').hidden = !known;
+  $('result').hidden = false;
+
+  // Every result is read out the same way, and focus stays where it was, so after
+  // Done she stays in Enter word with the keyboard open, ready for the next word.
+  announce(message);
+}
+
+function isSignedOutError(error) {
+  const msg = (error && error.message || '').toLowerCase();
+  return (error && (error.code === '42501' || error.status === 401)) ||
+    msg.includes('not signed in') || msg.includes('jwt');
+}
+
+// VoiceOver on iPhone speaks the typed word when Done is pressed, and that speech
+// cancels an announcement made at the same moment. So the announcement waits until
+// the word has been spoken. 300 milliseconds was read in full and felt best on
+// iPhone 14 Pro (round 15, December 4, 2026); no delay was cut off.
+const ANNOUNCE_DELAY_MS = 300;
+
+// Done on the keyboard sends the word and leaves the keyboard open. Moving focus or
+// closing the keyboard made VoiceOver on iPhone jump back to the field and read it
+// (rounds 2 to 12, December 4, 2026), so neither happens.
+$('word-input').addEventListener('keydown', (event) => {
+  if (event.key !== 'Enter') return;
+  event.preventDefault();
+  $('word-form').requestSubmit();
+});
+
+let checking = false;
+
+$('word-form').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const input = $('word-input');
+  // Focus isn't moved here. Calling focus() on the field after Done pulled VoiceOver
+  // on iPhone back to the field (the Word Thread pattern), so focus stays where she was.
+  const word = input.value.trim();
+  if (!word) return announce('Type a word first.');
+  if (checking) return; // one check at a time: each check counts as a guess
+
+  checking = true;
+  const bank = currentBank();
+  try {
+    const { data, error } = await client.rpc('check_word', { p_bank: bank, p_word: word });
+    if (error) {
+      if (isSignedOutError(error)) {
+        return showSignIn('You were signed out. Sign in again to keep playing.');
+      }
+      throw error;
+    }
+    // Only empty the field once the word is saved, so a failed word can be sent again.
+    if (input.value.trim() === word) input.value = '';
+    showResult(data, bank, word);
+  } catch {
+    announce('Not saved, try again.');
+    $('result-text').textContent = 'Not saved, try again.';
+    ['result-banks', 'result-counts', 'result-hints'].forEach((id) => { $(id).hidden = true; });
+    $('result').hidden = false;
+  } finally {
+    checking = false;
   }
 });
 

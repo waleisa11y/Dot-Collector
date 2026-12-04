@@ -5,18 +5,21 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Dot Collector</title>
-  <link rel="stylesheet" href="styles.css?v=2026-12-03b">
+  <link rel="stylesheet" href="styles.css?v=2026-12-04p">
   <script src="vendor/supabase-js-2.120.0.js" defer></script>
-  <script src="app.js?v=2026-12-03b" defer></script>
+  <script src="app.js?v=2026-12-04p" defer></script>
 </head>
 <body>
+  <!-- Word results are read from here, as in Word Thread: assertive, read as a whole. -->
+  <div id="announcer" class="sr-only" aria-live="assertive" aria-atomic="true"></div>
+
   <main>
-    <h1>Dot Collector</h1>
+    <h1 id="page-title">Dot Collector</h1>
 
     <p id="loading">Loading…</p>
 
     <!-- Screen 1: sign in -->
-    <section id="signin-screen" aria-labelledby="signin-heading" hidden>
+    <div id="signin-screen" hidden>
       <h2 id="signin-heading" tabindex="-1">Sign in</h2>
       <p id="signin-note" class="note" hidden></p>
       <form id="signin-form" novalidate>
@@ -37,10 +40,10 @@
         <button type="submit" class="primary">Sign in</button>
       </form>
       <button type="button" id="forgot-button" class="secondary">Forgot password?</button>
-    </section>
+    </div>
 
     <!-- Screen 2: ask for a reset link -->
-    <section id="reset-screen" aria-labelledby="reset-heading" hidden>
+    <div id="reset-screen" hidden>
       <h2 id="reset-heading" tabindex="-1">Reset your password</h2>
       <p>Enter your email address and we'll send you a link to choose a new password.</p>
       <form id="reset-form" novalidate>
@@ -55,10 +58,10 @@
         <button type="submit" class="primary">Send reset link</button>
       </form>
       <button type="button" id="back-button" class="secondary">Back to sign in</button>
-    </section>
+    </div>
 
     <!-- Screen 3: choose a new password, reached from the reset email -->
-    <section id="newpass-screen" aria-labelledby="newpass-heading" hidden>
+    <div id="newpass-screen" hidden>
       <h2 id="newpass-heading" tabindex="-1">Choose a new password</h2>
       <form id="newpass-form" novalidate>
         <div class="field">
@@ -72,15 +75,55 @@
         <p id="newpass-error" class="error" role="alert"></p>
         <button type="submit" class="primary">Save new password</button>
       </form>
-    </section>
+    </div>
 
     <!-- Screen 4: signed in -->
-    <section id="welcome-screen" aria-labelledby="welcome-heading" hidden>
+    <div id="welcome-screen" hidden>
       <h2 id="welcome-heading" tabindex="-1">Welcome</h2>
       <p id="welcome-note" class="note" hidden></p>
-      <p>Your puzzles are coming soon.</p>
+
+      <div id="entry-section">
+        <h3 id="entry-heading">Enter a word</h3>
+
+        <fieldset class="choice" id="puzzle-group">
+          <legend>Puzzle</legend>
+          <label><input type="radio" name="puzzle" value="sliding" checked> Sliding</label>
+          <label><input type="radio" name="puzzle" value="8cell"> 8-cell</label>
+        </fieldset>
+
+        <fieldset class="choice" id="code-group" hidden>
+          <legend>Braille code</legend>
+          <label><input type="radio" name="code" value="ueb" checked> UEB</label>
+          <label><input type="radio" name="code" value="ebae"> EBAE</label>
+        </fieldset>
+
+        <form id="word-form" novalidate>
+          <div class="field">
+            <label for="word-input">Enter word</label>
+            <input id="word-input" name="word" type="text" autocomplete="off"
+                   autocapitalize="none" autocorrect="off" spellcheck="false"
+                   enterkeyhint="done" maxlength="40">
+          </div>
+          <button type="submit" class="primary">Submit</button>
+        </form>
+
+        <!-- Every result is read from the announcer at the top of the page, and focus
+             stays where it was. The same result stays here to swipe to for the details. -->
+        <div id="result" hidden>
+          <p id="result-text" class="result-text"></p>
+          <p id="result-banks" hidden></p>
+          <p id="result-counts" hidden></p>
+          <div id="result-hints" hidden>
+            <h4 id="result-hints-heading">Hints</h4>
+            <ol id="result-hints-list"></ol>
+            <p id="result-hints-none" hidden>Hints for this word are coming soon.</p>
+          </div>
+        </div>
+      </div>
+
       <button type="button" id="signout-button" class="secondary">Sign out</button>
-    </section>
+    </div>
   </main>
+
 </body>
 </html>

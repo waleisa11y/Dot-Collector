@@ -85,3 +85,51 @@ input:focus-visible, button:focus-visible {
 .error:empty, .status:empty { margin: 0; }
 .status { margin: 0 0 1rem; }
 .note { color: var(--muted); margin: 0.25rem 0 0; }
+
+/* ---------- Word entry (CG-07) ---------- */
+
+/* Hidden on screen but read by screen readers. Never display: none, or VoiceOver misses it. */
+.sr-only {
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+  overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+}
+
+h3 { font-size: 1.4rem; margin: 2rem 0 1rem; }
+h4 { font-size: 1.2rem; margin: 1.25rem 0 0.5rem; }
+
+fieldset.choice {
+  border: 2px solid var(--border);
+  border-radius: 6px;
+  margin: 0 0 1.25rem;
+  padding: 0.5rem 1rem 0.75rem;
+}
+fieldset.choice legend { font-weight: 600; padding: 0 0.35rem; }
+fieldset.choice label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-weight: 400;
+  min-height: 44px;
+  margin: 0 1.5rem 0 0;
+  cursor: pointer;
+}
+input[type="radio"] {
+  width: 1.5rem;
+  height: 1.5rem;
+  margin: 0;
+  accent-color: var(--accent);
+  padding: 0;
+  flex: none;
+}
+input[type="radio"]:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+fieldset.choice label:has(input:checked) { font-weight: 700; }
+
+#word-form .field { margin-bottom: 0.75rem; }
+#result { margin-top: 1.5rem; }
+.result-text { font-weight: 700; margin: 0 0 0.5rem; }
+#result p { margin: 0 0 0.5rem; }
+#result ol { margin: 0; padding-left: 1.5rem; }
+#signout-button { margin-top: 2rem; }
+
+#result-text:focus { outline: none; }
+#result-text:focus-visible { outline: 3px solid var(--focus); outline-offset: 4px; }

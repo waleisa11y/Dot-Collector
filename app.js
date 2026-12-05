@@ -1,4 +1,4 @@
-// Dot Collector: sign-in, password reset (CG-06) and word entry (CG-07).
+// Dot Collector: sign-in, password reset (CG-06), word entry (CG-07) and Dots collected (CG-08).
 // Only the project address and the publishable key belong here. Never a secret key.
 'use strict';
 
@@ -22,21 +22,21 @@ const client = supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
 });
 
 const $ = (id) => document.getElementById(id);
-const screens = ['signin-screen', 'reset-screen', 'newpass-screen', 'welcome-screen'];
+const screens = ['signin-screen', 'reset-screen', 'newpass-screen', 'welcome-screen', 'dots-screen'];
 let currentScreen = null;
 let busy = false;
 
 // ---------- Screens and messages ----------
 
-function showScreen(id, { focusHeading = true } = {}) {
+function showScreen(id, { focusHeading = true, focusTarget = null } = {}) {
   $('loading').hidden = true;
   for (const s of screens) $(s).hidden = s !== id;
   currentScreen = id;
-  if (focusHeading) {
+  if (focusHeading || focusTarget) {
     // A short wait lets VoiceOver on iPhone catch up with the new screen before
     // focus moves, so it doesn't read a field from the screen that just closed.
-    const heading = $(id).querySelector('h2');
-    setTimeout(() => { if (currentScreen === id) heading.focus(); }, 300);
+    const target = focusTarget || $(id).querySelector('h2');
+    setTimeout(() => { if (currentScreen === id) target.focus(); }, 300);
   }
 }
 
@@ -100,6 +100,7 @@ function showWelcome(user, note = '', focusHeading = true) {
 }
 
 function showSignIn(note = '', focusHeading = true) {
+  resetDots(); // never show one account's dots to the next one
   clearError('signin-error');
   $('signin-password').value = '';
   showNote('signin-note', note);
@@ -270,6 +271,7 @@ function setChoice(name, value) {
 
 function showCodeGroup() {
   $('code-group').hidden = checkedValue('puzzle') !== '8cell';
+  $('dots-code-group').hidden = checkedValue('dots-puzzle') !== '8cell';
 }
 
 function clearResult() {
@@ -281,15 +283,25 @@ function clearResult() {
 function restoreChoices() {
   setChoice('puzzle', remembered(STORE_PUZZLE, ['sliding', '8cell'], 'sliding'));
   setChoice('code', remembered(STORE_CODE, ['ueb', 'ebae'], 'ueb'));
+  syncChoices('');
+}
+
+// The game screen and the Dots collected screen each have Puzzle and Braille code
+// choices. They're kept in step, so both screens always show the same puzzle.
+function syncChoices(fromPrefix) {
+  const toPrefix = fromPrefix ? '' : 'dots-';
+  setChoice(`${toPrefix}puzzle`, checkedValue(`${fromPrefix}puzzle`));
+  setChoice(`${toPrefix}code`, checkedValue(`${fromPrefix}code`));
+  remember(STORE_PUZZLE, checkedValue('puzzle'));
+  remember(STORE_CODE, checkedValue('code'));
   showCodeGroup();
 }
 
 document.querySelectorAll('input[name="puzzle"], input[name="code"]').forEach((radio) => {
   radio.addEventListener('change', () => {
-    remember(STORE_PUZZLE, checkedValue('puzzle'));
-    remember(STORE_CODE, checkedValue('code'));
-    showCodeGroup();
+    syncChoices('');
     clearResult(); // the last result belonged to the other puzzle
+    announceProgress(currentBank());
   });
 });
 
@@ -297,8 +309,15 @@ const countFormat = new Intl.NumberFormat('en-US');
 const listFormat = new Intl.ListFormat('en', { style: 'long', type: 'conjunction' });
 const plural = (n, one, many) => `${countFormat.format(n)} ${n === 1 ? one : many}`;
 
+// One decimal place, such as 0.1 or 27.4 (Walei, December 5, 2026). A whole number
+// reads without the decimal. Words found but under 0.1 percent say so, not 0.
+const percentFormat = new Intl.NumberFormat('en-US', { maximumFractionDigits: 1 });
+function percentText(found, percent) {
+  return found > 0 && Number(percent) < 0.1 ? 'under 0.1 percent' : `${percentFormat.format(Number(percent))} percent`;
+}
+
 function resultMessage(r) {
-  const progress = `${countFormat.format(r.found)} of ${countFormat.format(r.total)}, ${r.percent} percent.`;
+  const progress = `${countFormat.format(r.found)} of ${countFormat.format(r.total)}, ${percentText(r.found, r.percent)}.`;
   if (r.result === 'found') return `${r.word}, new word! ${progress}`;
   if (r.result === 'already_found') return `${r.word}, already found. ${progress}`;
   return `${r.word}, not in this puzzle. ${progress}`;
@@ -404,6 +423,276 @@ $('word-form').addEventListener('submit', async (event) => {
   }
 });
 
+// ---------- Dots collected (CG-08) ----------
+
+const PAGE_SIZE = 50; // Walei's choice, December 5, 2026
+const ALL_LETTERS = 'all';
+
+function progressText(p) {
+  return `${countFormat.format(p.found)} of ${countFormat.format(p.total)} words, ${percentText(p.found, p.percent)}.`;
+}
+
+// Each change of puzzle or code gets a number, so an answer that arrives after
+// she has already switched again is ignored.
+let progressRequest = 0;
+
+async function announceProgress(bank) {
+  const mine = ++progressRequest;
+  try {
+    const { data, error } = await client.rpc('get_progress', { p_bank: bank });
+    if (mine !== progressRequest) return;
+    if (error) {
+      if (isSignedOutError(error)) return showSignIn('You were signed out. Sign in again to keep playing.');
+      throw error;
+    }
+    announce(`${BANK_NAMES[bank]}, ${progressText(data)}`);
+  } catch {
+    if (mine === progressRequest) announce(`${BANK_NAMES[bank]}. Couldn't load the progress.`);
+  }
+}
+
+const dots = {
+  bank: '',
+  words: [],        // every word collected in this bank, alphabetical
+  letter: ALL_LETTERS,
+  picksOnly: false,
+  page: 1,
+  details: new Map(), // details already loaded, by bank and word
+  request: 0,
+};
+
+function resetDots() {
+  dots.request++; // ignore any list still on its way
+  Object.assign(dots, { bank: '', words: [], letter: ALL_LETTERS, picksOnly: false, page: 1 });
+  dots.details.clear();
+  $('dots-list').replaceChildren();
+}
+
+function letterOf(item) {
+  const first = (item.key || item.word || '').charAt(0).toUpperCase();
+  return /[A-Z]/.test(first) ? first : '#';
+}
+
+// Words left after the picks filter, before the letter filter.
+function pickedWords() {
+  return dots.picksOnly ? dots.words.filter((w) => w.pick) : dots.words;
+}
+
+// Filters only hide and show words already on the phone; nothing is reloaded.
+function filteredWords() {
+  const words = pickedWords();
+  return dots.letter === ALL_LETTERS ? words : words.filter((w) => letterOf(w) === dots.letter);
+}
+
+function fillLetterChoices() {
+  const words = pickedWords();
+  const counts = new Map();
+  for (const w of words) counts.set(letterOf(w), (counts.get(letterOf(w)) || 0) + 1);
+  if (!counts.has(dots.letter)) dots.letter = ALL_LETTERS;
+  const option = (value, text) => {
+    const o = document.createElement('option');
+    o.value = value;
+    o.textContent = text;
+    o.selected = value === dots.letter;
+    return o;
+  };
+  $('dots-letter').replaceChildren(
+    option(ALL_LETTERS, `All letters, ${plural(words.length, 'word', 'words')}`),
+    ...[...counts.keys()].sort().map((l) => option(l, `${l}, ${plural(counts.get(l), 'word', 'words')}`)));
+}
+
+function wordItem(item, index) {
+  const li = document.createElement('li');
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = 'dots-word';
+  btn.textContent = item.word;
+  btn.setAttribute('aria-expanded', 'false');
+  const panel = document.createElement('div');
+  panel.className = 'dots-details';
+  panel.id = `dots-details-${index}`;
+  panel.hidden = true;
+  btn.setAttribute('aria-controls', panel.id);
+  btn.addEventListener('click', () => toggleDetails(btn, panel, item));
+  li.append(btn, panel);
+  return li;
+}
+
+function renderDots() {
+  const words = filteredWords();
+  const pages = Math.max(1, Math.ceil(words.length / PAGE_SIZE));
+  dots.page = Math.min(Math.max(dots.page, 1), pages);
+  const start = (dots.page - 1) * PAGE_SIZE;
+  const pageWords = words.slice(start, start + PAGE_SIZE);
+
+  // A heading and a list for each letter on this page.
+  const parts = [];
+  let list = null;
+  let letter = '';
+  pageWords.forEach((item, i) => {
+    if (letterOf(item) !== letter) {
+      letter = letterOf(item);
+      const h = document.createElement('h3');
+      h.tabIndex = -1; // so focus can move here after a Letter choice
+      h.textContent = letter === '#' ? 'Other' : letter;
+      list = document.createElement('ul');
+      list.className = 'dots-words';
+      list.setAttribute('role', 'list');
+      parts.push(h, list);
+    }
+    list.append(wordItem(item, start + i));
+  });
+  $('dots-list').replaceChildren(...parts);
+
+  const name = BANK_NAMES[dots.bank];
+  $('dots-empty').textContent = dots.words.length
+    ? `No Walei's picks collected yet in ${name}.`
+    : `No dots collected yet in ${name}.`;
+  $('dots-empty').hidden = words.length > 0;
+  $('dots-letter-field').hidden = words.length === 0;
+  $('dots-picks-field').hidden = dots.words.length === 0;
+
+  $('dots-page').hidden = pages < 2;
+  $('dots-page').textContent = pages < 2 ? '' :
+    `Page ${dots.page} of ${pages}, words ${countFormat.format(start + 1)} to ${countFormat.format(start + pageWords.length)}.`;
+  $('dots-pager').hidden = pages < 2;
+  $('dots-prev').hidden = dots.page <= 1;
+  $('dots-next').hidden = dots.page >= pages;
+}
+
+async function loadDots({ announceIt = false } = {}) {
+  const bank = currentBank();
+  const mine = ++dots.request;
+  if (bank !== dots.bank) { dots.letter = ALL_LETTERS; dots.page = 1; }
+  $('dots-picks').checked = dots.picksOnly;
+  dots.bank = bank;
+  $('dots-heading').textContent = `Dots collected, ${BANK_NAMES[bank]}`;
+  $('dots-progress').textContent = 'Loading…';
+  $('dots-error').textContent = '';
+  try {
+    const [list, progress] = await Promise.all([
+      client.rpc('list_discoveries', { p_bank: bank }),
+      client.rpc('get_progress', { p_bank: bank }),
+    ]);
+    if (mine !== dots.request) return;
+    const error = list.error || progress.error;
+    if (error) {
+      if (isSignedOutError(error)) return showSignIn('You were signed out. Sign in again to keep playing.');
+      throw error;
+    }
+    dots.words = list.data || [];
+    $('dots-progress').textContent = progressText(progress.data);
+    fillLetterChoices();
+    renderDots();
+    if (announceIt) announce(`${BANK_NAMES[bank]}, ${progressText(progress.data)}`);
+  } catch {
+    if (mine !== dots.request) return;
+    $('dots-progress').textContent = '';
+    dots.words = [];
+    renderDots();
+    $('dots-empty').hidden = true;
+    $('dots-error').textContent = "Couldn't load your dots. Check your internet connection, then go back and try again.";
+  }
+}
+
+function fillDetails(panel, item, d) {
+  const others = (d.banks || []).filter((b) => b.id !== dots.bank).map((b) => BANK_NAMES[b.id] || b.name);
+  const hintsUsed = d.hints_used || 0;
+  const lines = [
+    ...(d.pick ? ["One of Walei's picks."] : []),
+    `Found ${new Date(d.found_at).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })}.`,
+    others.length ? `Also in: ${listFormat.format(others)}.` : 'Only in this puzzle.',
+    hintsUsed ? `${plural(hintsUsed, 'hint', 'hints')}, ${plural(d.guesses || 0, 'guess', 'guesses')}.` : 'No hints used.',
+  ];
+  const parts = lines.map((t) => { const p = document.createElement('p'); p.textContent = t; return p; });
+  const hints = d.hints || [];
+  const h = document.createElement('h4');
+  h.textContent = `Hints for ${item.word}`;
+  parts.push(h);
+  if (hints.length) {
+    const ol = document.createElement('ol');
+    ol.append(...hints.map((t) => { const li = document.createElement('li'); li.textContent = t; return li; }));
+    parts.push(ol);
+  } else {
+    const p = document.createElement('p');
+    p.textContent = 'Hints for this word are coming soon.';
+    parts.push(p);
+  }
+  panel.replaceChildren(...parts);
+}
+
+// Double-tapping a word opens its details right under it. Focus stays on the word.
+async function toggleDetails(btn, panel, item) {
+  const open = btn.getAttribute('aria-expanded') !== 'true';
+  btn.setAttribute('aria-expanded', String(open));
+  panel.hidden = !open;
+  if (!open) return;
+
+  const cacheKey = `${dots.bank}|${item.key}`;
+  if (dots.details.has(cacheKey)) return fillDetails(panel, item, dots.details.get(cacheKey));
+  panel.textContent = 'Loading…';
+  try {
+    const { data, error } = await client.rpc('word_details', { p_bank: dots.bank, p_word: item.key });
+    if (error) {
+      if (isSignedOutError(error)) return showSignIn('You were signed out. Sign in again to keep playing.');
+      throw error;
+    }
+    dots.details.set(cacheKey, data);
+    fillDetails(panel, item, data);
+  } catch {
+    panel.textContent = "Couldn't load the details. Collapse the word and try again.";
+  }
+}
+
+$('dots-button').addEventListener('click', () => {
+  syncChoices('');
+  showScreen('dots-screen');
+  loadDots();
+});
+
+$('dots-back').addEventListener('click', () => {
+  showScreen('welcome-screen', { focusHeading: false, focusTarget: $('dots-button') });
+});
+
+document.querySelectorAll('input[name="dots-puzzle"], input[name="dots-code"]').forEach((radio) => {
+  radio.addEventListener('change', () => {
+    syncChoices('dots-');
+    clearResult();
+    loadDots({ announceIt: true });
+  });
+});
+
+$('dots-letter').addEventListener('change', () => {
+  dots.letter = $('dots-letter').value;
+  dots.page = 1;
+  renderDots();
+  // Focus goes to the first letter heading, after the picker has closed.
+  setTimeout(() => {
+    const first = $('dots-list').querySelector('h3');
+    if (first && currentScreen === 'dots-screen') first.focus();
+  }, 300);
+});
+
+$('dots-picks').addEventListener('change', () => {
+  dots.picksOnly = $('dots-picks').checked;
+  dots.page = 1;
+  fillLetterChoices();
+  renderDots();
+  // Focus stays on the checkbox; the new count is announced.
+  const count = plural(pickedWords().length, 'word', 'words');
+  announce(dots.picksOnly ? `Walei's picks, ${count}.` : `All words, ${count}.`);
+});
+
+function turnPage(step) {
+  dots.page += step;
+  renderDots();
+  // Focus goes to the page line, so she hears which page she's on, then swipes on.
+  // 300 milliseconds, the same wait as other focus moves, so VoiceOver on iPhone catches up.
+  setTimeout(() => { if (currentScreen === 'dots-screen') $('dots-page').focus(); }, 300);
+}
+$('dots-prev').addEventListener('click', () => turnPage(-1));
+$('dots-next').addEventListener('click', () => turnPage(1));
+
 // ---------- Sign out ----------
 
 $('signout-button').addEventListener('click', async () => {
@@ -423,7 +712,7 @@ $('signout-button').addEventListener('click', async () => {
 client.auth.onAuthStateChange((event) => {
   // Keep this light: the library asks that no other sign-in calls run in here.
   // If the sign-in runs out on its own (not from the Sign out button), go back to sign in.
-  if (event === 'SIGNED_OUT' && !busy && currentScreen === 'welcome-screen') {
+  if (event === 'SIGNED_OUT' && !busy && ['welcome-screen', 'dots-screen'].includes(currentScreen)) {
     setTimeout(() => showSignIn('You were signed out. Sign in again to keep playing.'), 0);
   }
 });

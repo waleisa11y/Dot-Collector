@@ -133,3 +133,45 @@ fieldset.choice label:has(input:checked) { font-weight: 700; }
 
 #result-text:focus { outline: none; }
 #result-text:focus-visible { outline: 3px solid var(--focus); outline-offset: 4px; }
+
+/* ---------- Dots collected (CG-08) ---------- */
+
+#dots-button { margin: 0 0 1.5rem; display: block; }
+.check { margin-bottom: 1.25rem; }
+.check label { display: inline-flex; align-items: center; gap: 0.5rem; min-height: 44px; cursor: pointer; }
+input[type="checkbox"] { width: 1.5rem; height: 1.5rem; margin: 0; padding: 0; flex: none; accent-color: var(--accent); }
+input[type="checkbox"]:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+#dots-list h3:focus { outline: none; }
+#dots-list h3:focus-visible { outline: 3px solid var(--focus); outline-offset: 4px; }
+#dots-back { margin-bottom: 1.25rem; }
+select {
+  font: inherit;
+  color: inherit;
+  background: var(--bg);
+  width: 100%;
+  box-sizing: border-box;
+  min-height: 44px;
+  padding: 0.5rem 0.75rem;
+  border: 2px solid var(--border);
+  border-radius: 6px;
+}
+select:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.dots-progress { font-weight: 700; margin: 0 0 1rem; }
+.dots-page { margin: 0 0 0.5rem; }
+.dots-page:focus { outline: none; }
+.dots-page:focus-visible { outline: 3px solid var(--focus); outline-offset: 4px; }
+/* role="list" is set in the page, because Safari stops announcing lists without bullets. */
+.dots-words { list-style: none; margin: 0; padding: 0; }
+.dots-words > li { margin: 0 0 0.5rem; }
+.dots-word {
+  background: transparent;
+  color: var(--text);
+  border: 2px solid var(--border);
+  width: 100%;
+  text-align: left;
+}
+.dots-word[aria-expanded="true"] { border-width: 3px; font-weight: 600; }
+.dots-details { padding: 0.5rem 0 0.5rem 1rem; }
+.dots-details p { margin: 0 0 0.5rem; }
+.dots-details ol { margin: 0; padding-left: 1.5rem; }
+.dots-pager { display: flex; gap: 1rem; margin-top: 1.5rem; }

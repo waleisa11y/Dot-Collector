@@ -244,9 +244,8 @@ function announce(text) {
   setTimeout(() => { el.textContent = text; }, ANNOUNCE_DELAY_MS);
 }
 
-// The last puzzle and code are remembered on this device only.
+// The last puzzle is remembered on this device only.
 const STORE_PUZZLE = 'dotcollector.puzzle';
-const STORE_CODE = 'dotcollector.code';
 
 function remembered(key, allowed, fallback) {
   try {
@@ -264,8 +263,10 @@ function checkedValue(name) {
   return el ? el.value : '';
 }
 
+// The 8-cell puzzle is UEB only (CG-18, Walei, December 6, 2026), so 8-cell always
+// means the 8cell-ueb bank.
 function currentBank() {
-  return checkedValue('puzzle') === '8cell' ? `8cell-${checkedValue('code')}` : 'sliding';
+  return checkedValue('puzzle') === '8cell' ? '8cell-ueb' : 'sliding';
 }
 
 function setChoice(name, value) {
@@ -273,13 +274,9 @@ function setChoice(name, value) {
   if (el) el.checked = true;
 }
 
-// The main menu, Unfinished words and Dots collected each have Puzzle and Braille
-// code choices, named with these prefixes.
+// The main menu, Unfinished words and Dots collected each have Puzzle choices,
+// named with these prefixes.
 const CHOICE_PREFIXES = ['', 'unf-', 'dots-'];
-
-function showCodeGroup() {
-  for (const p of CHOICE_PREFIXES) $(`${p}code-group`).hidden = checkedValue(`${p}puzzle`) !== '8cell';
-}
 
 function clearResult() {
   $('result').hidden = true;
@@ -289,7 +286,6 @@ function clearResult() {
 
 function restoreChoices() {
   setChoice('puzzle', remembered(STORE_PUZZLE, ['sliding', '8cell'], 'sliding'));
-  setChoice('code', remembered(STORE_CODE, ['ueb', 'ebae'], 'ueb'));
   syncChoices('');
 }
 
@@ -298,14 +294,11 @@ function syncChoices(fromPrefix) {
   for (const to of CHOICE_PREFIXES) {
     if (to === fromPrefix) continue;
     setChoice(`${to}puzzle`, checkedValue(`${fromPrefix}puzzle`));
-    setChoice(`${to}code`, checkedValue(`${fromPrefix}code`));
   }
   remember(STORE_PUZZLE, checkedValue('puzzle'));
-  remember(STORE_CODE, checkedValue('code'));
-  showCodeGroup();
 }
 
-document.querySelectorAll('input[name="puzzle"], input[name="code"]').forEach((radio) => {
+document.querySelectorAll('input[name="puzzle"]').forEach((radio) => {
   radio.addEventListener('change', () => {
     syncChoices('');
     clearResult(); // the last result belonged to the other puzzle
@@ -342,7 +335,7 @@ function resultMessage(r, context = 'entry') {
 }
 
 // Short bank names, so a list of them reads clearly.
-const BANK_NAMES = { 'sliding': 'Sliding', '8cell-ueb': '8-cell UEB', '8cell-ebae': '8-cell EBAE' };
+const BANK_NAMES = { 'sliding': 'Sliding', '8cell-ueb': '8-cell UEB' };
 
 function fillHints(listId, noneId, hints) {
   $(listId).replaceChildren(...hints.map((h) => {
@@ -740,7 +733,7 @@ $('menu-unfinished').addEventListener('click', () => {
 
 $('unfinished-back').addEventListener('click', () => backToMenu($('menu-unfinished')));
 
-document.querySelectorAll('input[name="unf-puzzle"], input[name="unf-code"]').forEach((radio) => {
+document.querySelectorAll('input[name="unf-puzzle"]').forEach((radio) => {
   radio.addEventListener('change', () => {
     syncChoices('unf-');
     loadUnfinished({ announceIt: true });
@@ -765,7 +758,7 @@ function progressText(p) {
   return `${countFormat.format(p.found)} of ${countFormat.format(p.total)} words, ${percentText(p.found, p.percent)}.`;
 }
 
-// Each change of puzzle or code gets a number, so an answer that arrives after
+// Each change of puzzle gets a number, so an answer that arrives after
 // she has already switched again is ignored.
 let progressRequest = 0;
 
@@ -985,7 +978,7 @@ $('dots-button').addEventListener('click', () => {
 
 $('dots-back').addEventListener('click', () => backToMenu($('dots-button')));
 
-document.querySelectorAll('input[name="dots-puzzle"], input[name="dots-code"]').forEach((radio) => {
+document.querySelectorAll('input[name="dots-puzzle"]').forEach((radio) => {
   radio.addEventListener('change', () => {
     syncChoices('dots-');
     clearResult();

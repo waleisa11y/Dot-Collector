@@ -5,9 +5,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Dot Collector</title>
-  <link rel="stylesheet" href="styles.css?v=2026-12-06g">
+  <link rel="stylesheet" href="styles.css?v=2026-12-06h">
   <script src="vendor/supabase-js-2.120.0.js" defer></script>
-  <script src="app.js?v=2026-12-06g" defer></script>
+  <script src="app.js?v=2026-12-06h" defer></script>
 </head>
 <body>
   <!-- Word results are read from here, as in Word Thread: assertive, read as a whole. -->
@@ -85,13 +85,7 @@
       <fieldset class="choice" id="puzzle-group">
         <legend>Puzzle</legend>
         <label><input type="radio" name="puzzle" value="sliding" checked> Sliding</label>
-        <label><input type="radio" name="puzzle" value="8cell"> 8-cell</label>
-      </fieldset>
-
-      <fieldset class="choice" id="code-group" hidden>
-        <legend>Braille code</legend>
-        <label><input type="radio" name="code" value="ueb" checked> UEB</label>
-        <label><input type="radio" name="code" value="ebae"> EBAE</label>
+        <label><input type="radio" name="puzzle" value="8cell"> 8-cell UEB</label>
       </fieldset>
 
       <div class="menu">
@@ -158,13 +152,7 @@
       <fieldset class="choice" id="unf-puzzle-group">
         <legend>Puzzle</legend>
         <label><input type="radio" name="unf-puzzle" value="sliding" checked> Sliding</label>
-        <label><input type="radio" name="unf-puzzle" value="8cell"> 8-cell</label>
-      </fieldset>
-
-      <fieldset class="choice" id="unf-code-group" hidden>
-        <legend>Braille code</legend>
-        <label><input type="radio" name="unf-code" value="ueb" checked> UEB</label>
-        <label><input type="radio" name="unf-code" value="ebae"> EBAE</label>
+        <label><input type="radio" name="unf-puzzle" value="8cell"> 8-cell UEB</label>
       </fieldset>
 
       <fieldset class="choice" id="unf-show-group">
@@ -180,7 +168,7 @@
       <p id="unfinished-empty" hidden></p>
     </div>
 
-    <!-- Screen 7: Dots collected (CG-08), the words she has found in one puzzle and code -->
+    <!-- Screen 7: Dots collected (CG-08), the words she has found in one puzzle -->
     <div id="dots-screen" hidden>
       <h2 id="dots-heading" tabindex="-1">Dots collected</h2>
       <button type="button" id="dots-back" class="secondary">Back to main menu</button>
@@ -188,13 +176,7 @@
       <fieldset class="choice" id="dots-puzzle-group">
         <legend>Puzzle</legend>
         <label><input type="radio" name="dots-puzzle" value="sliding" checked> Sliding</label>
-        <label><input type="radio" name="dots-puzzle" value="8cell"> 8-cell</label>
-      </fieldset>
-
-      <fieldset class="choice" id="dots-code-group" hidden>
-        <legend>Braille code</legend>
-        <label><input type="radio" name="dots-code" value="ueb" checked> UEB</label>
-        <label><input type="radio" name="dots-code" value="ebae"> EBAE</label>
+        <label><input type="radio" name="dots-puzzle" value="8cell"> 8-cell UEB</label>
       </fieldset>
 
       <p id="dots-progress" class="dots-progress"></p>

@@ -1,4 +1,5 @@
-// Dot Collector: sign-in, password reset (CG-06), word entry (CG-07) and Dots collected (CG-08).
+// Dot Collector: sign-in, password reset (CG-06), word entry (CG-07), Dots collected (CG-08)
+// and the main menu with Random word, Walei's pick and Unfinished words (CG-10).
 // Only the project address and the publishable key belong here. Never a secret key.
 'use strict';
 
@@ -22,7 +23,9 @@ const client = supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
 });
 
 const $ = (id) => document.getElementById(id);
-const screens = ['signin-screen', 'reset-screen', 'newpass-screen', 'welcome-screen', 'dots-screen'];
+const screens = ['signin-screen', 'reset-screen', 'newpass-screen', 'welcome-screen', 'play-screen',
+  'unfinished-screen', 'dots-screen'];
+const GAME_SCREENS = ['welcome-screen', 'play-screen', 'unfinished-screen', 'dots-screen'];
 let currentScreen = null;
 let busy = false;
 
@@ -94,13 +97,14 @@ function showWelcome(user, note = '', focusHeading = true) {
   $('welcome-heading').textContent = name ? `Welcome, ${name}` : 'Welcome';
   showNote('welcome-note', note);
   restoreChoices();
-  clearResult();
-  $('word-input').value = '';
+  resetPlay();
   showScreen('welcome-screen', { focusHeading });
 }
 
 function showSignIn(note = '', focusHeading = true) {
-  resetDots(); // never show one account's dots to the next one
+  resetDots(); // never show one account's dots or hints to the next one
+  resetPlay();
+  unf.sessions = [];
   clearError('signin-error');
   $('signin-password').value = '';
   showNote('signin-note', note);
@@ -269,9 +273,12 @@ function setChoice(name, value) {
   if (el) el.checked = true;
 }
 
+// The main menu, Unfinished words and Dots collected each have Puzzle and Braille
+// code choices, named with these prefixes.
+const CHOICE_PREFIXES = ['', 'unf-', 'dots-'];
+
 function showCodeGroup() {
-  $('code-group').hidden = checkedValue('puzzle') !== '8cell';
-  $('dots-code-group').hidden = checkedValue('dots-puzzle') !== '8cell';
+  for (const p of CHOICE_PREFIXES) $(`${p}code-group`).hidden = checkedValue(`${p}puzzle`) !== '8cell';
 }
 
 function clearResult() {
@@ -286,12 +293,13 @@ function restoreChoices() {
   syncChoices('');
 }
 
-// The game screen and the Dots collected screen each have Puzzle and Braille code
-// choices. They're kept in step, so both screens always show the same puzzle.
+// The choices on every screen are kept in step, so they always show the same puzzle.
 function syncChoices(fromPrefix) {
-  const toPrefix = fromPrefix ? '' : 'dots-';
-  setChoice(`${toPrefix}puzzle`, checkedValue(`${fromPrefix}puzzle`));
-  setChoice(`${toPrefix}code`, checkedValue(`${fromPrefix}code`));
+  for (const to of CHOICE_PREFIXES) {
+    if (to === fromPrefix) continue;
+    setChoice(`${to}puzzle`, checkedValue(`${fromPrefix}puzzle`));
+    setChoice(`${to}code`, checkedValue(`${fromPrefix}code`));
+  }
   remember(STORE_PUZZLE, checkedValue('puzzle'));
   remember(STORE_CODE, checkedValue('code'));
   showCodeGroup();
@@ -316,11 +324,21 @@ function percentText(found, percent) {
   return found > 0 && Number(percent) < 0.1 ? 'under 0.1 percent' : `${percentFormat.format(Number(percent))} percent`;
 }
 
-function resultMessage(r) {
+// context: "entry" on Enter word, "hint" for a guess at the hint word on screen.
+function resultMessage(r, context = 'entry') {
   const progress = `${countFormat.format(r.found)} of ${countFormat.format(r.total)}, ${percentText(r.found, r.percent)}.`;
-  if (r.result === 'found') return `${r.word}, new word! ${progress}`;
+  // A wrong word gets no count or percentage (Walei, December 6, 2026).
+  if (r.result === 'not_in_bank') return `${r.word}, not in this puzzle.`;
   if (r.result === 'already_found') return `${r.word}, already found. ${progress}`;
-  return `${r.word}, not in this puzzle. ${progress}`;
+  let message = `${r.word}, new word! ${progress}`;
+  if (context === 'entry' && r.hints_used > 0) {
+    // Found on Enter word while it had an open hint session (Walei's wording).
+    message += ` This was a previously unfinished word, found with ${plural(r.hints_used, 'hint', 'hints')}.`;
+  } else if (context === 'hint' && !r.session_found) {
+    // A real word, but not the hint word on screen, such as allen for alan.
+    message += " That's a new word, but not the right word.";
+  }
+  return message;
 }
 
 // Short bank names, so a list of them reads clearly.
@@ -336,11 +354,11 @@ function fillHints(listId, noneId, hints) {
   $(noneId).hidden = hints.length > 0;
 }
 
-function showResult(r, bank, typed) {
+function showResult(r, bank, typed, context = 'entry', { speak = true } = {}) {
   // The database sends a word that isn't in the bank in capitals, which VoiceOver
   // may spell out. Use what she typed instead, in lowercase.
   if (r.result === 'not_in_bank') r.word = typed.toLowerCase();
-  const message = resultMessage(r);
+  const message = resultMessage(r, context);
   const known = r.result === 'found' || r.result === 'already_found';
 
   // Other banks the word is in, leaving out the one she's playing.
@@ -363,9 +381,10 @@ function showResult(r, bank, typed) {
   $('result-hints').hidden = !known;
   $('result').hidden = false;
 
-  // Every result is read out the same way, and focus stays where it was, so after
-  // Done she stays in Enter word with the keyboard open, ready for the next word.
-  announce(message);
+  // Results are read out and focus stays where it was, so after Done she stays in
+  // Enter word with the keyboard open, ready for the next word. The one exception is
+  // finding the hint word, where focus moves to this message instead.
+  if (speak) announce(message);
 }
 
 function isSignedOutError(error) {
@@ -379,6 +398,34 @@ function isSignedOutError(error) {
 // the word has been spoken. 300 milliseconds was read in full and felt best on
 // iPhone 14 Pro (round 15, December 4, 2026); no delay was cut off.
 const ANNOUNCE_DELAY_MS = 300;
+
+// After the hint word is found, wait for the keyboard to finish closing, then this
+// long, before moving focus to the success message. From the CG-07 version that
+// worked on iPhone 14 Pro, December 4, 2026. A fixed 1, 1.5 or 2 seconds from Done,
+// without waiting for the keyboard, did not work (December 6, 2026).
+const FOCUS_SETTLE_MS = 2000;
+
+// The page is shorter than the window while the keyboard is open; when it grows
+// back, the keyboard is gone. If that can't be told, or takes too long, the wait
+// starts after 1.2 seconds anyway.
+function focusAfterKeyboard(run) {
+  const vv = window.visualViewport;
+  let done = false;
+  const go = () => {
+    if (done) return;
+    done = true;
+    if (vv) vv.removeEventListener('resize', onResize);
+    setTimeout(run, FOCUS_SETTLE_MS);
+  };
+  const keyboardOpen = () => vv && window.innerHeight - vv.height > 100;
+  const onResize = () => { if (!keyboardOpen()) go(); };
+  if (keyboardOpen()) {
+    vv.addEventListener('resize', onResize);
+    setTimeout(go, 1200);
+  } else {
+    go();
+  }
+}
 
 // Done on the keyboard sends the word and leaves the keyboard open. Moving focus or
 // closing the keyboard made VoiceOver on iPhone jump back to the field and read it
@@ -401,9 +448,12 @@ $('word-form').addEventListener('submit', async (event) => {
   if (checking) return; // one check at a time: each check counts as a guess
 
   checking = true;
-  const bank = currentBank();
+  const bank = play.mode === 'hint' ? play.bank : currentBank();
+  // A guess counts only for the hint word on screen, while it's unfinished.
+  const sessionId = play.mode === 'hint' && play.state === 'hinting' && play.session
+    ? play.session.session_id : null;
   try {
-    const { data, error } = await client.rpc('check_word', { p_bank: bank, p_word: word });
+    const { data, error } = await client.rpc('check_word', { p_bank: bank, p_word: word, p_session_id: sessionId });
     if (error) {
       if (isSignedOutError(error)) {
         return showSignIn('You were signed out. Sign in again to keep playing.');
@@ -412,7 +462,28 @@ $('word-form').addEventListener('submit', async (event) => {
     }
     // Only empty the field once the word is saved, so a failed word can be sent again.
     if (input.value.trim() === word) input.value = '';
-    showResult(data, bank, word);
+    const foundHintWord = Boolean(sessionId && data.session_found);
+    showResult(data, bank, word, sessionId ? 'hint' : 'entry', { speak: !foundHintWord });
+    if (foundHintWord) {
+      // She found the hint word (Walei, December 6, 2026): the keyboard closes, the
+      // field and Submit are hidden, and focus moves to the success message, which
+      // VoiceOver reads. Next word follows the result.
+      // VoiceOver on iPhone forces its cursor to the field when the keyboard closes.
+      // So, as in the CG-07 version that worked (backups/CG-07-working-2026-12-04):
+      // wait until the keyboard has finished closing, wait 2 more seconds, then move
+      // focus to the message. The field is hidden only after focus has left it.
+      play.state = 'found';
+      const shownSession = play.session;
+      $('announcer').textContent = '';
+      input.blur();
+      focusAfterKeyboard(() => {
+        if (currentScreen !== 'play-screen' || play.session !== shownSession) return;
+        $('result-text').focus();
+        setTimeout(() => {
+          if (currentScreen === 'play-screen' && play.session === shownSession) renderPlay();
+        }, 300);
+      });
+    }
   } catch {
     announce('Not saved, try again.');
     $('result-text').textContent = 'Not saved, try again.';
@@ -421,6 +492,268 @@ $('word-form').addEventListener('submit', async (event) => {
   } finally {
     checking = false;
   }
+});
+
+// ---------- Main menu, Random word and Walei's pick (CG-10) ----------
+
+// One play screen does Enter word (mode "entry") and the hint words (mode "hint").
+// A hint word's state is "hinting" until she finds it, then "found" (Next word is
+// offered), or "no-picks" after the last Walei's pick (Random word and Close).
+const play = { mode: 'entry', kind: 'random', bank: 'sliding', session: null, state: 'none', opener: null };
+let fetchingHint = false;
+
+function resetPlay() {
+  Object.assign(play, { mode: 'entry', kind: 'random', session: null, state: 'none', opener: null });
+  clearResult();
+  $('word-input').value = '';
+  $('hint-list').replaceChildren();
+}
+
+// Opening a screen moves focus to its heading after 300 milliseconds. The hint is
+// read after that, so the two don't cut each other off.
+const AFTER_HEADING_MS = 1200;
+function announceAfterHeading(text) {
+  const screen = currentScreen;
+  setTimeout(() => { if (currentScreen === screen) announce(text); }, AFTER_HEADING_MS - ANNOUNCE_DELAY_MS);
+}
+
+const kindName = (kind) => (kind === 'pick' ? "Walei's pick" : 'Random word');
+const latestHint = (s) => `Hint ${s.hints_shown} of 4. ${s.hints[s.hints.length - 1] || ''}`;
+const noWordsText = (bank) => `No more hint words in ${BANK_NAMES[bank]} right now.`;
+
+function renderPlay() {
+  const hint = play.mode === 'hint';
+  $('play-heading').textContent = hint
+    ? `${kindName(play.kind)}, ${BANK_NAMES[play.bank]}`
+    : `Enter a word, ${BANK_NAMES[play.bank]}`;
+  $('hint-section').hidden = !hint;
+  $('hint-list').replaceChildren(...(hint && play.session ? play.session.hints : []).map((h) => {
+    const li = document.createElement('li');
+    li.textContent = h;
+    return li;
+  }));
+  const solved = hint && (play.state === 'found' || play.state === 'no-picks');
+  $('word-form').hidden = solved;
+  $('get-hint').hidden = !(hint && play.state === 'hinting' && play.session.hints_shown < 4);
+  $('after-actions').hidden = !solved;
+  $('next-word').hidden = !(hint && play.state === 'found');
+  $('play-random').hidden = $('play-close').hidden = !(hint && play.state === 'no-picks');
+}
+
+function openPlay({ mode, session = null, opener = null, announceText = '' }) {
+  Object.assign(play, {
+    mode, session, opener,
+    kind: session ? session.kind : 'random',
+    bank: session ? session.bank : currentBank(),
+    state: session ? 'hinting' : 'none',
+  });
+  clearResult();
+  $('word-input').value = '';
+  renderPlay();
+  showScreen('play-screen');
+  if (announceText) announceAfterHeading(announceText);
+}
+
+function backToMenu(target) {
+  showScreen('welcome-screen', { focusHeading: false, focusTarget: target || $('welcome-heading') });
+}
+
+// Ask the database for a new random word's first hint. Returns null when there's none.
+async function newRandomSession(bank) {
+  const { data, error } = await client.rpc('get_hint', { p_bank: bank });
+  if (error) throw error;
+  return data.result === 'no_words_left' ? null : data;
+}
+
+function handleRpcFailure(error, message) {
+  if (isSignedOutError(error)) return showSignIn('You were signed out. Sign in again to keep playing.');
+  announce(message);
+}
+
+$('menu-entry').addEventListener('click', () => openPlay({ mode: 'entry', opener: $('menu-entry') }));
+
+$('menu-random').addEventListener('click', async () => {
+  if (fetchingHint) return;
+  fetchingHint = true;
+  const bank = currentBank();
+  try {
+    const session = await newRandomSession(bank);
+    if (!session) return announce(noWordsText(bank));
+    openPlay({ mode: 'hint', session, opener: $('menu-random'), announceText: latestHint(session) });
+  } catch (error) {
+    handleRpcFailure(error, "Couldn't get a random word. Try again.");
+  } finally {
+    fetchingHint = false;
+  }
+});
+
+// The daily picks unlock in CG-16. Until then there's no pick to open.
+$('menu-pick').addEventListener('click', () => announce("No Walei's pick today, check back tomorrow."));
+
+$('get-hint').addEventListener('click', async () => {
+  if (fetchingHint || !play.session) return;
+  fetchingHint = true;
+  try {
+    const { data, error } = await client.rpc('get_hint', { p_bank: play.bank, p_session_id: play.session.session_id });
+    if (error) throw error;
+    play.session = data;
+    renderPlay();
+    if (data.hints_shown < 4) {
+      // Focus stays on Get hint, so she can press it again.
+      announce(latestHint(data));
+    } else {
+      // The button is gone, so focus moves to the heading, then the last hint is read.
+      setTimeout(() => { if (currentScreen === 'play-screen') $('play-heading').focus(); }, 300);
+      announceAfterHeading(`${latestHint(data)} That was the last hint.`);
+    }
+  } catch (error) {
+    handleRpcFailure(error, "Couldn't get the hint. Try again.");
+  } finally {
+    fetchingHint = false;
+  }
+});
+
+// Show a new hint word on this same screen: the field comes back, focus moves to
+// the heading, and the hint is read after it, as when a screen opens.
+function showNextSession(session, intro) {
+  Object.assign(play, { session, kind: session.kind, bank: session.bank, state: 'hinting' });
+  clearResult();
+  renderPlay();
+  setTimeout(() => { if (currentScreen === 'play-screen') $('play-heading').focus(); }, 300);
+  announceAfterHeading(`${intro} ${latestHint(session)}`);
+}
+
+async function nextRandom() {
+  const session = await newRandomSession(play.bank);
+  if (!session) return announce(noWordsText(play.bank));
+  showNextSession(session, 'New word.');
+}
+
+async function nextWord() {
+  if (fetchingHint) return;
+  fetchingHint = true;
+  try {
+    if (play.kind !== 'pick') return await nextRandom();
+    // After a pick: the oldest unfinished pick on this puzzle, if there is one.
+    const { data, error } = await client.rpc('list_sessions', { p_bank: play.bank });
+    if (error) throw error;
+    const nextPick = (data || []).find((s) => s.kind === 'pick');
+    if (nextPick) return showNextSession(nextPick, "Next Walei's pick.");
+    play.state = 'no-picks';
+    renderPlay();
+    setTimeout(() => { if (currentScreen === 'play-screen') $('play-random').focus(); }, 300);
+    announceAfterHeading("No more Walei's picks for now.");
+  } catch (error) {
+    handleRpcFailure(error, "Couldn't open the next word. Try again.");
+  } finally {
+    fetchingHint = false;
+  }
+}
+
+$('next-word').addEventListener('click', () => nextWord());
+
+$('play-random').addEventListener('click', async () => {
+  if (fetchingHint) return;
+  fetchingHint = true;
+  try {
+    await nextRandom();
+  } catch (error) {
+    handleRpcFailure(error, "Couldn't get a random word. Try again.");
+  } finally {
+    fetchingHint = false;
+  }
+});
+
+$('play-close').addEventListener('click', () => backToMenu($('menu-pick')));
+$('play-back').addEventListener('click', () => backToMenu(play.opener));
+
+// ---------- Unfinished words (CG-10) ----------
+
+const unf = { sessions: [], show: 'all', request: 0 };
+const SHOW_NAMES = { all: 'All', random: 'Random words', pick: "Walei's picks" };
+
+function shownSessions() {
+  return unf.show === 'all' ? unf.sessions : unf.sessions.filter((s) => s.kind === unf.show);
+}
+
+const unfinishedCount = (n) => plural(n, 'unfinished word', 'unfinished words');
+
+function renderUnfinished() {
+  const bank = currentBank();
+  const list = shownSessions();
+  $('unfinished-list').replaceChildren(...list.map((s) => {
+    const li = document.createElement('li');
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'dots-word';
+    // Hint 1 names the word, since the word itself is never shown. Hints give the letter count.
+    btn.textContent = `${s.hints[0] || 'Hint coming soon.'} ${s.hints_shown} of 4 hints.`;
+    btn.addEventListener('click', () => openPlay({
+      mode: 'hint', session: s, opener: $('menu-unfinished'), announceText: latestHint(s),
+    }));
+    li.append(btn);
+    return li;
+  }));
+  $('unfinished-count').textContent = `${SHOW_NAMES[unf.show]}, ${unfinishedCount(list.length)}.`;
+  // Each Show choice says its count, such as Random (3) (Walei, December 6, 2026).
+  const labels = { all: 'All', random: 'Random', pick: "Walei's picks" };
+  for (const kind of Object.keys(labels)) {
+    const n = kind === 'all' ? unf.sessions.length : unf.sessions.filter((s) => s.kind === kind).length;
+    $(`unf-show-${kind}`).textContent = `${labels[kind]} (${countFormat.format(n)})`;
+  }
+  const what = { all: 'unfinished words', random: 'unfinished random words', pick: "unfinished Walei's picks" }[unf.show];
+  $('unfinished-empty').textContent = `No ${what} in ${BANK_NAMES[bank]}.`;
+  $('unfinished-empty').hidden = list.length > 0;
+}
+
+async function loadUnfinished({ announceIt = false } = {}) {
+  const bank = currentBank();
+  const mine = ++unf.request;
+  $('unfinished-heading').textContent = `Unfinished words, ${BANK_NAMES[bank]}`;
+  $('unfinished-count').textContent = 'Loading…';
+  $('unfinished-error').textContent = '';
+  try {
+    const { data, error } = await client.rpc('list_sessions', { p_bank: bank });
+    if (mine !== unf.request) return;
+    if (error) {
+      if (isSignedOutError(error)) return showSignIn('You were signed out. Sign in again to keep playing.');
+      throw error;
+    }
+    unf.sessions = data || [];
+    renderUnfinished();
+    if (announceIt) announce(`${BANK_NAMES[bank]}, ${unfinishedCount(shownSessions().length)}.`);
+  } catch {
+    if (mine !== unf.request) return;
+    unf.sessions = [];
+    renderUnfinished();
+    $('unfinished-empty').hidden = true;
+    $('unfinished-count').textContent = '';
+    $('unfinished-error').textContent = "Couldn't load your unfinished words. Check your internet connection, then go back and try again.";
+  }
+}
+
+$('menu-unfinished').addEventListener('click', () => {
+  syncChoices('');
+  showScreen('unfinished-screen');
+  loadUnfinished();
+});
+
+$('unfinished-back').addEventListener('click', () => backToMenu($('menu-unfinished')));
+
+document.querySelectorAll('input[name="unf-puzzle"], input[name="unf-code"]').forEach((radio) => {
+  radio.addEventListener('change', () => {
+    syncChoices('unf-');
+    loadUnfinished({ announceIt: true });
+  });
+});
+
+// Focus stays on the Show choice; the list changes without reloading and the count is read.
+document.querySelectorAll('input[name="unf-show"]').forEach((radio) => {
+  radio.addEventListener('change', () => {
+    unf.show = checkedValue('unf-show');
+    renderUnfinished();
+    announce(`${SHOW_NAMES[unf.show]}, ${unfinishedCount(shownSessions().length)}.`);
+  });
 });
 
 // ---------- Dots collected (CG-08) ----------
@@ -650,9 +983,7 @@ $('dots-button').addEventListener('click', () => {
   loadDots();
 });
 
-$('dots-back').addEventListener('click', () => {
-  showScreen('welcome-screen', { focusHeading: false, focusTarget: $('dots-button') });
-});
+$('dots-back').addEventListener('click', () => backToMenu($('dots-button')));
 
 document.querySelectorAll('input[name="dots-puzzle"], input[name="dots-code"]').forEach((radio) => {
   radio.addEventListener('change', () => {
@@ -712,7 +1043,7 @@ $('signout-button').addEventListener('click', async () => {
 client.auth.onAuthStateChange((event) => {
   // Keep this light: the library asks that no other sign-in calls run in here.
   // If the sign-in runs out on its own (not from the Sign out button), go back to sign in.
-  if (event === 'SIGNED_OUT' && !busy && ['welcome-screen', 'dots-screen'].includes(currentScreen)) {
+  if (event === 'SIGNED_OUT' && !busy && GAME_SCREENS.includes(currentScreen)) {
     setTimeout(() => showSignIn('You were signed out. Sign in again to keep playing.'), 0);
   }
 });

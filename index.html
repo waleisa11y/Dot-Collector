@@ -5,9 +5,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Dot Collector</title>
-  <link rel="stylesheet" href="styles.css?v=2026-12-07b">
+  <link rel="stylesheet" href="styles.css?v=2026-12-07c">
   <script src="vendor/supabase-js-2.120.0.js" defer></script>
-  <script src="app.js?v=2026-12-07b" defer></script>
+  <script src="app.js?v=2026-12-07c" defer></script>
 </head>
 <body>
   <!-- Word results are read from here, as in Word Thread: assertive, read as a whole. -->
@@ -87,6 +87,9 @@
         <label><input type="radio" name="puzzle" value="sliding" checked> Sliding</label>
         <label><input type="radio" name="puzzle" value="8cell"> 8-cell UEB</label>
       </fieldset>
+
+      <!-- The hint rating for the chosen puzzle (CG-11). -->
+      <p id="menu-rating" class="dots-progress"></p>
 
       <div class="menu">
         <button type="button" id="menu-entry" class="menu-button">Enter word</button>
@@ -180,6 +183,7 @@
       </fieldset>
 
       <p id="dots-progress" class="dots-progress"></p>
+      <p id="dots-rating" class="dots-progress"></p>
       <p id="dots-error" class="error" role="alert"></p>
 
       <div class="check" id="dots-picks-field" hidden>
@@ -189,6 +193,15 @@
       <div class="field" id="dots-letter-field" hidden>
         <label for="dots-letter">Letter</label>
         <select id="dots-letter"></select>
+      </div>
+
+      <div class="field" id="dots-sort-field" hidden>
+        <label for="dots-sort">Sort</label>
+        <select id="dots-sort">
+          <option value="az">A to Z</option>
+          <option value="fewest">Fewest hints first</option>
+          <option value="most">Most hints first</option>
+        </select>
       </div>
 
       <p id="dots-page" class="dots-page" tabindex="-1" hidden></p>

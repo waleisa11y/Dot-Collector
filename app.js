@@ -100,6 +100,7 @@ function showWelcome(user, note = '', focusHeading = true) {
   restoreChoices();
   resetPlay();
   showScreen('welcome-screen', { focusHeading });
+  loadMenuRating(currentBank());
 }
 
 function showSignIn(note = '', focusHeading = true) {
@@ -333,6 +334,29 @@ function percentText(found, percent) {
   return found > 0 && Number(percent) < 0.1 ? 'under 0.1 percent' : `${percentFormat.format(Number(percent))} percent`;
 }
 
+// ---------- Hint rating wording (CG-11) ----------
+// All of the rating's words are here, so the copy rewrite (CG-17) changes one place.
+// The percentage is worked out in Supabase: points for fewer hints, out of the
+// points possible, counting only words found with at least 1 hint.
+// The level names are placeholders until Walei chooses his own (research or braille themed).
+const RATING_LEVELS = [
+  { from: 80, name: 'Principal investigator' },
+  { from: 60, name: 'Dot detective' },
+  { from: 40, name: 'Field researcher' },
+  { from: 0, name: 'Pilot study' },
+];
+const hasRating = (rating) => Boolean(rating && rating.hint_words > 0);
+const ratingLevel = (percent) => RATING_LEVELS.find((l) => Number(percent) >= l.from).name;
+// Such as "75 percent, Dot detective".
+const ratingShort = (rating) => `${Number(rating.percent)} percent, ${ratingLevel(rating.percent)}`;
+// The line on the main menu and on Dots collected.
+function ratingText(rating) {
+  if (!hasRating(rating)) return 'No hint rating yet.';
+  return `Hint rating, ${ratingShort(rating)}. ${plural(rating.hint_words, 'word', 'words')} found with hints.`;
+}
+// Next to each word in the Dots collected list, such as "farm, 2 hints".
+const hintCountText = (n) => (n > 0 ? plural(n, 'hint', 'hints') : 'no hints');
+
 // context: "entry" on Enter word, "hint" for a guess at the hint word on screen.
 function resultMessage(r, context = 'entry') {
   const progress = `${countFormat.format(r.found)} of ${countFormat.format(r.total)}, ${percentText(r.found, r.percent)}.`;
@@ -350,6 +374,8 @@ function resultMessage(r, context = 'entry') {
     // Found on Enter word while it had an open hint session (Walei's wording).
     message += ` This was a previously unfinished word, found with ${plural(r.hints_used, 'hint', 'hints')}.`;
   }
+  // A new word found with hints changes the rating, so the message ends with it (CG-11).
+  if (r.hints_used > 0 && hasRating(r.rating)) message += ` Hint rating now ${ratingShort(r.rating)}.`;
   return message;
 }
 
@@ -569,6 +595,7 @@ function openPlay({ mode, session = null, opener = null, announceText = '' }) {
 
 function backToMenu(target) {
   showScreen('welcome-screen', { focusHeading: false, focusTarget: target || $('welcome-heading') });
+  loadMenuRating(currentBank()); // quietly: the rating may have changed while she played
 }
 
 // Ask the database for a new random word's first hint. Returns null when there's none.
@@ -782,8 +809,11 @@ function progressText(p) {
 // she has already switched again is ignored.
 let progressRequest = 0;
 
-async function announceProgress(bank) {
+// The main menu's hint rating line (CG-11). speak: also read the progress and the
+// rating, as when she changes puzzle. Without it the line is filled in quietly.
+async function loadMenuRating(bank, { speak = false } = {}) {
   const mine = ++progressRequest;
+  $('menu-rating').textContent = '';
   try {
     const { data, error } = await client.rpc('get_progress', { p_bank: bank });
     if (mine !== progressRequest) return;
@@ -791,17 +821,21 @@ async function announceProgress(bank) {
       if (isSignedOutError(error)) return showSignIn('You were signed out. Sign in again to keep playing.');
       throw error;
     }
-    announce(`${BANK_NAMES[bank]}, ${progressText(data)}`);
+    $('menu-rating').textContent = ratingText(data.rating);
+    if (speak) announce(`${BANK_NAMES[bank]}, ${progressText(data)} ${ratingText(data.rating)}`);
   } catch {
-    if (mine === progressRequest) announce(`${BANK_NAMES[bank]}. Couldn't load the progress.`);
+    if (mine === progressRequest && speak) announce(`${BANK_NAMES[bank]}. Couldn't load the progress.`);
   }
 }
+
+const announceProgress = (bank) => loadMenuRating(bank, { speak: true });
 
 const dots = {
   bank: '',
   words: [],        // every word collected in this bank, alphabetical
   letter: ALL_LETTERS,
   picksOnly: false,
+  sort: 'az',       // az, fewest (hints first) or most (hints first), CG-11
   page: 1,
   details: new Map(), // details already loaded, by bank and word
   request: 0,
@@ -809,9 +843,19 @@ const dots = {
 
 function resetDots() {
   dots.request++; // ignore any list still on its way
-  Object.assign(dots, { bank: '', words: [], letter: ALL_LETTERS, picksOnly: false, page: 1 });
+  Object.assign(dots, { bank: '', words: [], letter: ALL_LETTERS, picksOnly: false, sort: 'az', page: 1 });
   dots.details.clear();
+  $('dots-sort').value = 'az';
+  $('dots-rating').textContent = '';
+  $('menu-rating').textContent = '';
   $('dots-list').replaceChildren();
+}
+
+// The heading a word sits under: its letter, or its hint count when sorted by hints.
+function groupOf(item) {
+  if (dots.sort === 'az') return letterOf(item) === '#' ? 'Other' : letterOf(item);
+  const text = hintCountText(item.hints_used || 0);
+  return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
 function letterOf(item) {
@@ -826,8 +870,12 @@ function pickedWords() {
 
 // Filters only hide and show words already on the phone; nothing is reloaded.
 function filteredWords() {
-  const words = pickedWords();
-  return dots.letter === ALL_LETTERS ? words : words.filter((w) => letterOf(w) === dots.letter);
+  const all = pickedWords();
+  const words = dots.letter === ALL_LETTERS ? all : all.filter((w) => letterOf(w) === dots.letter);
+  if (dots.sort === 'az') return words;
+  // Sorted by hints used; words with the same count stay in alphabetical order.
+  const direction = dots.sort === 'most' ? -1 : 1;
+  return [...words].sort((a, b) => direction * ((a.hints_used || 0) - (b.hints_used || 0)));
 }
 
 function fillLetterChoices() {
@@ -852,7 +900,8 @@ function wordItem(item, index) {
   const btn = document.createElement('button');
   btn.type = 'button';
   btn.className = 'dots-word';
-  btn.textContent = item.word;
+  // The word and its hint count are read in one swipe, such as "farm, 2 hints" (CG-11).
+  btn.textContent = `${item.word}, ${hintCountText(item.hints_used || 0)}`;
   btn.setAttribute('aria-expanded', 'false');
   const panel = document.createElement('div');
   panel.className = 'dots-details';
@@ -871,16 +920,17 @@ function renderDots() {
   const start = (dots.page - 1) * PAGE_SIZE;
   const pageWords = words.slice(start, start + PAGE_SIZE);
 
-  // A heading and a list for each letter on this page.
+  // A heading and a list for each letter on this page, or for each hint count
+  // when the list is sorted by hints.
   const parts = [];
   let list = null;
-  let letter = '';
+  let group = '';
   pageWords.forEach((item, i) => {
-    if (letterOf(item) !== letter) {
-      letter = letterOf(item);
+    if (groupOf(item) !== group) {
+      group = groupOf(item);
       const h = document.createElement('h3');
-      h.tabIndex = -1; // so focus can move here after a Letter choice
-      h.textContent = letter === '#' ? 'Other' : letter;
+      h.tabIndex = -1; // so focus can move here after a Letter or Sort choice
+      h.textContent = group;
       list = document.createElement('ul');
       list.className = 'dots-words';
       list.setAttribute('role', 'list');
@@ -896,6 +946,7 @@ function renderDots() {
     : `No dots collected yet in ${name}.`;
   $('dots-empty').hidden = words.length > 0;
   $('dots-letter-field').hidden = words.length === 0;
+  $('dots-sort-field').hidden = words.length === 0;
   $('dots-picks-field').hidden = dots.words.length === 0;
 
   $('dots-page').hidden = pages < 2;
@@ -914,6 +965,7 @@ async function loadDots({ announceIt = false } = {}) {
   dots.bank = bank;
   $('dots-heading').textContent = `Dots collected, ${BANK_NAMES[bank]}`;
   $('dots-progress').textContent = 'Loading…';
+  $('dots-rating').textContent = '';
   $('dots-error').textContent = '';
   try {
     const [list, progress] = await Promise.all([
@@ -928,6 +980,7 @@ async function loadDots({ announceIt = false } = {}) {
     }
     dots.words = list.data || [];
     $('dots-progress').textContent = progressText(progress.data);
+    $('dots-rating').textContent = ratingText(progress.data.rating);
     fillLetterChoices();
     renderDots();
     if (announceIt) announce(`${BANK_NAMES[bank]}, ${progressText(progress.data)}`);
@@ -1011,6 +1064,17 @@ $('dots-letter').addEventListener('change', () => {
   dots.page = 1;
   renderDots();
   // Focus goes to the first letter heading, after the picker has closed.
+  setTimeout(() => {
+    const first = $('dots-list').querySelector('h3');
+    if (first && currentScreen === 'dots-screen') first.focus();
+  }, 300);
+});
+
+$('dots-sort').addEventListener('change', () => {
+  dots.sort = $('dots-sort').value;
+  dots.page = 1;
+  renderDots();
+  // As with Letter: focus goes to the first heading, after the picker has closed.
   setTimeout(() => {
     const first = $('dots-list').querySelector('h3');
     if (first && currentScreen === 'dots-screen') first.focus();

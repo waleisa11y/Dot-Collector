@@ -35,6 +35,7 @@ function showScreen(id, { focusHeading = true, focusTarget = null } = {}) {
   $('loading').hidden = true;
   for (const s of screens) $(s).hidden = s !== id;
   currentScreen = id;
+  clearAnnouncement();
   if (focusHeading || focusTarget) {
     // A short wait lets VoiceOver on iPhone catch up with the new screen before
     // focus moves, so it doesn't read a field from the screen that just closed.
@@ -238,11 +239,26 @@ $('newpass-form').addEventListener('submit', async (event) => {
 
 // Word results are read through one assertive announcer, as in Word Thread:
 // empty it, then set the text on the next tick, so a repeated message is read again.
+let announceTimer = null;
 function announce(text) {
   const el = $('announcer');
   el.textContent = '';
-  setTimeout(() => { el.textContent = text; }, ANNOUNCE_DELAY_MS);
+  clearTimeout(announceTimer);
+  announceTimer = setTimeout(() => { el.textContent = text; }, ANNOUNCE_DELAY_MS);
 }
+
+// An old message left in the announcer was read again by VoiceOver on iPhone each
+// time a button changed the page, such as Wrong word after Back to main menu
+// (Walei, December 7, 2026). So the announcer is emptied whenever any button is
+// pressed or a screen changes. A button that has something to say announces it
+// afterwards, as before.
+function clearAnnouncement() {
+  clearTimeout(announceTimer);
+  $('announcer').textContent = '';
+}
+document.addEventListener('click', (event) => {
+  if (event.target.closest && event.target.closest('button')) clearAnnouncement();
+}, true);
 
 // The last puzzle is remembered on this device only.
 const STORE_PUZZLE = 'dotcollector.puzzle';
@@ -322,14 +338,17 @@ function resultMessage(r, context = 'entry') {
   const progress = `${countFormat.format(r.found)} of ${countFormat.format(r.total)}, ${percentText(r.found, r.percent)}.`;
   // A wrong word gets no count or percentage (Walei, December 6, 2026).
   if (r.result === 'not_in_bank') return `${r.word}, not in this puzzle.`;
+  // On Random word and Walei's pick, only the hint word counts (Walei, December 7,
+  // 2026). Any other word is a wrong word, even a real one, and isn't saved.
+  if (r.result === 'wrong_word') {
+    const hintsLeft = play.session && play.session.hints_shown < 4;
+    return `Wrong word. ${hintsLeft ? 'Try using a hint for help.' : 'No more hints available.'}`;
+  }
   if (r.result === 'already_found') return `${r.word}, already found. ${progress}`;
   let message = `${r.word}, new word! ${progress}`;
   if (context === 'entry' && r.hints_used > 0) {
     // Found on Enter word while it had an open hint session (Walei's wording).
     message += ` This was a previously unfinished word, found with ${plural(r.hints_used, 'hint', 'hints')}.`;
-  } else if (context === 'hint' && !r.session_found) {
-    // A real word, but not the hint word on screen, such as allen for alan.
-    message += " That's a new word, but not the right word.";
   }
   return message;
 }
@@ -350,7 +369,7 @@ function fillHints(listId, noneId, hints) {
 function showResult(r, bank, typed, context = 'entry', { speak = true } = {}) {
   // The database sends a word that isn't in the bank in capitals, which VoiceOver
   // may spell out. Use what she typed instead, in lowercase.
-  if (r.result === 'not_in_bank') r.word = typed.toLowerCase();
+  if (r.result === 'not_in_bank' || r.result === 'wrong_word') r.word = typed.toLowerCase();
   const message = resultMessage(r, context);
   const known = r.result === 'found' || r.result === 'already_found';
 
@@ -502,8 +521,8 @@ function resetPlay() {
   $('hint-list').replaceChildren();
 }
 
-// Opening a screen moves focus to its heading after 300 milliseconds. The hint is
-// read after that, so the two don't cut each other off.
+// Opening a screen moves focus to the Enter word field after 300 milliseconds
+// (Walei, December 7, 2026; it was the heading before). The hint is read after that.
 const AFTER_HEADING_MS = 1200;
 function announceAfterHeading(text) {
   const screen = currentScreen;
@@ -543,7 +562,8 @@ function openPlay({ mode, session = null, opener = null, announceText = '' }) {
   clearResult();
   $('word-input').value = '';
   renderPlay();
-  showScreen('play-screen');
+  // Enter word, Random word and Walei's pick all open with focus in the field.
+  showScreen('play-screen', { focusHeading: false, focusTarget: $('word-input') });
   if (announceText) announceAfterHeading(announceText);
 }
 
@@ -607,12 +627,12 @@ $('get-hint').addEventListener('click', async () => {
 });
 
 // Show a new hint word on this same screen: the field comes back, focus moves to
-// the heading, and the hint is read after it, as when a screen opens.
+// it, and the hint is read after that, as when a screen opens.
 function showNextSession(session, intro) {
   Object.assign(play, { session, kind: session.kind, bank: session.bank, state: 'hinting' });
   clearResult();
   renderPlay();
-  setTimeout(() => { if (currentScreen === 'play-screen') $('play-heading').focus(); }, 300);
+  setTimeout(() => { if (currentScreen === 'play-screen') $('word-input').focus(); }, 300);
   announceAfterHeading(`${intro} ${latestHint(session)}`);
 }
 

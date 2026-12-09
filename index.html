@@ -5,9 +5,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Dot Collector</title>
-  <link rel="stylesheet" href="styles.css?v=2026-12-07c">
+  <link rel="stylesheet" href="styles.css?v=2026-12-08b">
   <script src="vendor/supabase-js-2.120.0.js" defer></script>
-  <script src="app.js?v=2026-12-07c" defer></script>
+  <script src="app.js?v=2026-12-08b" defer></script>
 </head>
 <body>
   <!-- Word results are read from here, as in Word Thread: assertive, read as a whole. -->
@@ -81,6 +81,8 @@
     <div id="welcome-screen" hidden>
       <h2 id="welcome-heading" tabindex="-1">Welcome</h2>
       <p id="welcome-note" class="note" hidden></p>
+      <!-- Mute sounds (CG-12) is on all four game screens: pressed means sounds are off. -->
+      <button type="button" class="secondary mute-button" aria-pressed="false">Mute sounds</button>
 
       <fieldset class="choice" id="puzzle-group">
         <legend>Puzzle</legend>
@@ -107,6 +109,7 @@
     <div id="play-screen" hidden>
       <h2 id="play-heading" tabindex="-1">Enter a word</h2>
       <button type="button" id="play-back" class="secondary">Back to main menu</button>
+      <button type="button" class="secondary mute-button" aria-pressed="false">Mute sounds</button>
 
       <div id="hint-section" hidden>
         <h3 id="hint-heading">Hints</h3>
@@ -151,6 +154,7 @@
     <div id="unfinished-screen" hidden>
       <h2 id="unfinished-heading" tabindex="-1">Unfinished words</h2>
       <button type="button" id="unfinished-back" class="secondary">Back to main menu</button>
+      <button type="button" class="secondary mute-button" aria-pressed="false">Mute sounds</button>
 
       <fieldset class="choice" id="unf-puzzle-group">
         <legend>Puzzle</legend>
@@ -175,6 +179,7 @@
     <div id="dots-screen" hidden>
       <h2 id="dots-heading" tabindex="-1">Dots collected</h2>
       <button type="button" id="dots-back" class="secondary">Back to main menu</button>
+      <button type="button" class="secondary mute-button" aria-pressed="false">Mute sounds</button>
 
       <fieldset class="choice" id="dots-puzzle-group">
         <legend>Puzzle</legend>
@@ -184,6 +189,7 @@
 
       <p id="dots-progress" class="dots-progress"></p>
       <p id="dots-rating" class="dots-progress"></p>
+      <p id="dots-milestones" class="dots-progress"></p>
       <p id="dots-error" class="error" role="alert"></p>
 
       <div class="check" id="dots-picks-field" hidden>

@@ -1,5 +1,6 @@
-// Dot Collector: sign-in, password reset (CG-06), word entry (CG-07), Dots collected (CG-08)
-// and the main menu with Random word, Walei's pick and Unfinished words (CG-10).
+// Dot Collector: sign-in, password reset (CG-06), word entry (CG-07), Dots collected (CG-08),
+// the main menu with Random word, Walei's pick and Unfinished words (CG-10), and sounds,
+// the Mute sounds button and milestones (CG-12).
 // Only the project address and the publishable key belong here. Never a secret key.
 'use strict';
 
@@ -258,7 +259,10 @@ function clearAnnouncement() {
   $('announcer').textContent = '';
 }
 document.addEventListener('click', (event) => {
-  if (event.target.closest && event.target.closest('button')) clearAnnouncement();
+  if (event.target.closest && event.target.closest('button')) {
+    clearAnnouncement();
+    unlockSound(); // Safari only lets sound start from a press
+  }
 }, true);
 
 // The last puzzle is remembered on this device only.
@@ -273,6 +277,163 @@ function remembered(key, allowed, fallback) {
 
 function remember(key, value) {
   try { localStorage.setItem(key, value); } catch { /* private mode: just don't remember */ }
+}
+
+// ---------- Sounds, the Mute sounds button and milestones (CG-12) ----------
+// Walei's choices, December 8, 2026. Every sound is extra: the same information is
+// always in the text VoiceOver reads. Sounds are made in code, so no files load.
+// 1. The iPhone's silent switch silences them. That is Safari's normal behaviour for
+//    this kind of sound, so nothing here changes the phone's sound settings.
+// 2. A sound starts just before its announcement: it plays when the result arrives,
+//    and the text is read 300 milliseconds later, as before. Nothing about when or in
+//    what order the text is read has changed.
+// 3. Sounds start on. Mute sounds is remembered on this device only.
+const STORE_MUTED = 'dotcollector.muted';
+const SOUND_VOLUME = 0.5;
+let muted = remembered(STORE_MUTED, ['on', 'off'], 'off') === 'on';
+let audio = null;    // the sound engine, made on the first button press
+let audioOut = null; // one volume control that every sound goes through
+
+// All of the words for sounds and milestones are here, so the copy rewrite (CG-17)
+// changes one place.
+const SOUND_TEXT = { off: 'Sounds off.', on: 'Sounds on.' };
+const MILESTONE_TEXT = {
+  // In the puzzle she is playing, such as "Milestone! 25 percent of Sliding collected."
+  here: (percent, bank) => `Milestone! ${percent} percent of ${bank} collected.`,
+  // Added when the same find also reaches one in the other puzzle.
+  alsoThere: (percent, bank) => `Also ${percent} percent of ${bank}.`,
+  // When the find reaches one only in the other puzzle.
+  onlyThere: (percent, bank) => `Milestone in ${bank}! ${percent} percent collected.`,
+  // The line on Dots collected.
+  none: 'No milestones reached yet.',
+  reached: (items) => `Milestones reached: ${items}.`,
+  item: (percent, date) => `${percent} percent, ${date}`,
+};
+
+// Runs inside every button press and the Done key. Safari only lets sound start from
+// a press, and pauses it whenever she leaves Safari, so each press wakes it again.
+function unlockSound() {
+  if (muted) return;
+  try {
+    if (!audio) {
+      const Engine = window.AudioContext || window.webkitAudioContext;
+      if (!Engine) return;
+      audio = new Engine();
+      audioOut = audio.createGain();
+      audioOut.gain.value = SOUND_VOLUME;
+      audioOut.connect(audio.destination);
+    }
+    if (audio.state !== 'running') audio.resume().catch(() => {});
+  } catch { /* no sound; the text still says everything */ }
+}
+
+// One note: a tone that starts quickly and fades out.
+function tone(freq, at, length, { gain = 0.6, glideTo = 0 } = {}) {
+  const t = audio.currentTime + 0.02 + at;
+  const osc = audio.createOscillator();
+  const env = audio.createGain();
+  osc.frequency.setValueAtTime(freq, t);
+  if (glideTo) osc.frequency.exponentialRampToValueAtTime(glideTo, t + length);
+  env.gain.setValueAtTime(0.0001, t);
+  env.gain.exponentialRampToValueAtTime(gain, t + 0.012);
+  env.gain.exponentialRampToValueAtTime(0.0001, t + length);
+  osc.connect(env).connect(audioOut);
+  osc.start(t);
+  osc.stop(t + length + 0.05);
+}
+const bell = (f, at, len, gain = 0.5) => { tone(f, at, len, { gain }); tone(f * 2, at, len * 0.6, { gain: gain * 0.25 }); };
+const chord = (freqs, at, len, gain = 0.3) => freqs.forEach((f) => bell(f, at, len, gain));
+
+const [C5, E5, G5, A5, C6, E6, G6] = [523.25, 659.25, 783.99, 880, 1046.5, 1318.5, 1568];
+// The sounds Walei chose on the sample page: Found 1, Not new 6, Hint 2, Milestone 1 and the
+// 100 percent sound. notNew is one shared sound for already found, not in this
+// puzzle and Wrong word.
+const SOUNDS = {
+  found: () => { bell(E5, 0, 0.22); bell(A5, 0.13, 0.4); },
+  notNew: () => { tone(1000, 0, 0.2, { gain: 0.45, glideTo: 500 }); },
+  hint: () => { tone(1760, 0, 0.06, { gain: 0.35 }); tone(1760, 0.1, 0.08, { gain: 0.35 }); },
+  milestone: () => { [C5, E5, G5, C6].forEach((f, i) => bell(f, i * 0.12, 0.22)); chord([C5, E5, G5, C6], 0.5, 0.8); },
+  milestone100: () => {
+    [C5, E5, G5, C6, E6, G6].forEach((f, i) => bell(f, i * 0.11, 0.2));
+    chord([C5, E5, G5, C6], 0.75, 0.35); chord([C5, E5, G5, C6], 1.1, 0.35); chord([C5, E5, G5, C6, E6], 1.45, 1.0);
+  },
+};
+
+function playSound(name) {
+  if (muted || !audio || !SOUNDS[name]) return;
+  try {
+    if (audio.state === 'running') { SOUNDS[name](); return; }
+    // Not awake yet: play only if it wakes at once. A late sound would land on top of
+    // the text being read, and the text already says everything.
+    const asked = Date.now();
+    audio.resume().then(() => {
+      if (!muted && Date.now() - asked < 400) SOUNDS[name]();
+    }).catch(() => {});
+  } catch { /* no sound; the text still says everything */ }
+}
+
+// The sound first, then the same announcement as always.
+function announceWithSound(text, sound) {
+  playSound(sound);
+  announce(text);
+}
+
+// Mute sounds is on all four game screens and reads as a pressed or not pressed
+// button, like Show password. Focus stays on it.
+function showMuteState() {
+  document.querySelectorAll('button.mute-button')
+    .forEach((btn) => btn.setAttribute('aria-pressed', String(muted)));
+}
+document.querySelectorAll('button.mute-button').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    muted = !muted;
+    remember(STORE_MUTED, muted ? 'on' : 'off');
+    showMuteState();
+    if (audioOut) audioOut.gain.value = muted ? 0 : SOUND_VOLUME; // also stops a sound that is playing
+    if (!muted) unlockSound();
+    announce(muted ? SOUND_TEXT.off : SOUND_TEXT.on);
+  });
+});
+showMuteState();
+
+// The milestones one find reached, the puzzle being played first. Supabase sends
+// each one only once, ever. If a find passes two at once, only the higher is told.
+function newMilestones(r) {
+  const top = new Map();
+  for (const m of (r && r.milestones) || []) {
+    if (!top.has(m.bank) || m.percent > top.get(m.bank)) top.set(m.bank, m.percent);
+  }
+  return [...top].map(([bank, percent]) => ({ bank, percent }))
+    .sort((a, b) => (b.bank === r.bank) - (a.bank === r.bank));
+}
+
+// The celebration goes at the very start of the success message (Walei, December 8, 2026).
+function milestonePrefix(r) {
+  const list = newMilestones(r);
+  if (!list.length) return '';
+  const name = (m) => BANK_NAMES[m.bank] || m.bank;
+  const parts = list.map((m, i) => {
+    if (i > 0) return MILESTONE_TEXT.alsoThere(m.percent, name(m));
+    return m.bank === r.bank ? MILESTONE_TEXT.here(m.percent, name(m)) : MILESTONE_TEXT.onlyThere(m.percent, name(m));
+  });
+  return `${parts.join(' ')} `;
+}
+
+// One sound for each result. A milestone sound takes the place of the found sound.
+function resultSound(r) {
+  if (r.result !== 'found') return 'notNew';
+  const list = newMilestones(r);
+  if (!list.length) return 'found';
+  return list.some((m) => m.percent === 100) ? 'milestone100' : 'milestone';
+}
+
+const longDate = (value) => new Date(value)
+  .toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
+
+// The milestones line on Dots collected.
+function milestonesText(list) {
+  if (!list || !list.length) return MILESTONE_TEXT.none;
+  return MILESTONE_TEXT.reached(list.map((m) => MILESTONE_TEXT.item(m.percent, longDate(m.reached_at))).join('; '));
 }
 
 function checkedValue(name) {
@@ -369,7 +530,7 @@ function resultMessage(r, context = 'entry') {
     return `Wrong word. ${hintsLeft ? 'Try using a hint for help.' : 'No more hints available.'}`;
   }
   if (r.result === 'already_found') return `${r.word}, already found. ${progress}`;
-  let message = `${r.word}, new word! ${progress}`;
+  let message = `${milestonePrefix(r)}${r.word}, new word! ${progress}`;
   if (context === 'entry' && r.hints_used > 0) {
     // Found on Enter word while it had an open hint session (Walei's wording).
     message += ` This was a previously unfinished word, found with ${plural(r.hints_used, 'hint', 'hints')}.`;
@@ -422,6 +583,8 @@ function showResult(r, bank, typed, context = 'entry', { speak = true } = {}) {
   // Results are read out and focus stays where it was, so after Done she stays in
   // Enter word with the keyboard open, ready for the next word. The one exception is
   // finding the hint word, where focus moves to this message instead.
+  // The sound plays either way, just before the message is read (CG-12).
+  playSound(resultSound(r));
   if (speak) announce(message);
 }
 
@@ -471,6 +634,7 @@ function focusAfterKeyboard(run) {
 $('word-input').addEventListener('keydown', (event) => {
   if (event.key !== 'Enter') return;
   event.preventDefault();
+  unlockSound(); // Done is a press too, so sound can start from it
   $('word-form').requestSubmit();
 });
 
@@ -550,9 +714,12 @@ function resetPlay() {
 // Opening a screen moves focus to the Enter word field after 300 milliseconds
 // (Walei, December 7, 2026; it was the heading before). The hint is read after that.
 const AFTER_HEADING_MS = 1200;
-function announceAfterHeading(text) {
+function announceAfterHeading(text, sound = '') {
   const screen = currentScreen;
-  setTimeout(() => { if (currentScreen === screen) announce(text); }, AFTER_HEADING_MS - ANNOUNCE_DELAY_MS);
+  setTimeout(() => {
+    if (currentScreen !== screen) return;
+    if (sound) announceWithSound(text, sound); else announce(text);
+  }, AFTER_HEADING_MS - ANNOUNCE_DELAY_MS);
 }
 
 const kindName = (kind) => (kind === 'pick' ? "Walei's pick" : 'Random word');
@@ -590,7 +757,8 @@ function openPlay({ mode, session = null, opener = null, announceText = '' }) {
   renderPlay();
   // Enter word, Random word and Walei's pick all open with focus in the field.
   showScreen('play-screen', { focusHeading: false, focusTarget: $('word-input') });
-  if (announceText) announceAfterHeading(announceText);
+  // What is read when a play screen opens is always a hint, so it gets the hint sound.
+  if (announceText) announceAfterHeading(announceText, 'hint');
 }
 
 function backToMenu(target) {
@@ -640,11 +808,11 @@ $('get-hint').addEventListener('click', async () => {
     renderPlay();
     if (data.hints_shown < 4) {
       // Focus stays on Get hint, so she can press it again.
-      announce(latestHint(data));
+      announceWithSound(latestHint(data), 'hint');
     } else {
       // The button is gone, so focus moves to the heading, then the last hint is read.
       setTimeout(() => { if (currentScreen === 'play-screen') $('play-heading').focus(); }, 300);
-      announceAfterHeading(`${latestHint(data)} That was the last hint.`);
+      announceAfterHeading(`${latestHint(data)} That was the last hint.`, 'hint');
     }
   } catch (error) {
     handleRpcFailure(error, "Couldn't get the hint. Try again.");
@@ -660,7 +828,7 @@ function showNextSession(session, intro) {
   clearResult();
   renderPlay();
   setTimeout(() => { if (currentScreen === 'play-screen') $('word-input').focus(); }, 300);
-  announceAfterHeading(`${intro} ${latestHint(session)}`);
+  announceAfterHeading(`${intro} ${latestHint(session)}`, 'hint');
 }
 
 async function nextRandom() {
@@ -847,6 +1015,7 @@ function resetDots() {
   dots.details.clear();
   $('dots-sort').value = 'az';
   $('dots-rating').textContent = '';
+  $('dots-milestones').textContent = '';
   $('menu-rating').textContent = '';
   $('dots-list').replaceChildren();
 }
@@ -966,6 +1135,7 @@ async function loadDots({ announceIt = false } = {}) {
   $('dots-heading').textContent = `Dots collected, ${BANK_NAMES[bank]}`;
   $('dots-progress').textContent = 'Loading…';
   $('dots-rating').textContent = '';
+  $('dots-milestones').textContent = '';
   $('dots-error').textContent = '';
   try {
     const [list, progress] = await Promise.all([
@@ -981,6 +1151,7 @@ async function loadDots({ announceIt = false } = {}) {
     dots.words = list.data || [];
     $('dots-progress').textContent = progressText(progress.data);
     $('dots-rating').textContent = ratingText(progress.data.rating);
+    $('dots-milestones').textContent = milestonesText(progress.data.milestones_reached);
     fillLetterChoices();
     renderDots();
     if (announceIt) announce(`${BANK_NAMES[bank]}, ${progressText(progress.data)}`);
@@ -999,7 +1170,7 @@ function fillDetails(panel, item, d) {
   const hintsUsed = d.hints_used || 0;
   const lines = [
     ...(d.pick ? ["One of Walei's picks."] : []),
-    `Found ${new Date(d.found_at).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })}.`,
+    `Found ${longDate(d.found_at)}.`,
     others.length ? `Also in: ${listFormat.format(others)}.` : 'Only in this puzzle.',
     hintsUsed ? `${plural(hintsUsed, 'hint', 'hints')}, ${plural(d.guesses || 0, 'guess', 'guesses')}.` : 'No hints used.',
   ];

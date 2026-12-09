@@ -73,6 +73,10 @@ button.secondary, button.toggle {
 }
 button.toggle { margin-top: 0.5rem; }
 button.toggle[aria-pressed="true"] { border-width: 3px; font-weight: 600; }
+/* Mute sounds (CG-12): pressed means sounds are off. */
+button.mute-button { margin: 0 0 1.25rem 0.75rem; }
+#welcome-screen button.mute-button { display: block; margin: 0.75rem 0 1.25rem; }
+button.mute-button[aria-pressed="true"] { border-width: 3px; font-weight: 600; }
 #forgot-button, #back-button { margin-top: 1.5rem; }
 
 input:focus-visible, button:focus-visible {

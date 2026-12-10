@@ -1,6 +1,6 @@
 // Dot Collector: sign-in, password reset (CG-06), word entry (CG-07), Dots collected (CG-08),
 // the main menu with Random word, Walei's pick and Unfinished words (CG-10), and sounds,
-// the Mute sounds button and milestones (CG-12).
+// the Mute sounds button and milestones (CG-12), and the Rules screen (CG-15).
 // Only the project address and the publishable key belong here. Never a secret key.
 'use strict';
 
@@ -25,8 +25,8 @@ const client = supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
 
 const $ = (id) => document.getElementById(id);
 const screens = ['signin-screen', 'reset-screen', 'newpass-screen', 'welcome-screen', 'play-screen',
-  'unfinished-screen', 'dots-screen'];
-const GAME_SCREENS = ['welcome-screen', 'play-screen', 'unfinished-screen', 'dots-screen'];
+  'unfinished-screen', 'dots-screen', 'rules-screen'];
+const GAME_SCREENS = ['welcome-screen', 'play-screen', 'unfinished-screen', 'dots-screen', 'rules-screen'];
 let currentScreen = null;
 let busy = false;
 
@@ -378,7 +378,7 @@ function announceWithSound(text, sound) {
   announce(text);
 }
 
-// Mute sounds is on all four game screens and reads as a pressed or not pressed
+// Mute sounds is on every game screen and reads as a pressed or not pressed
 // button, like Show password. Focus stays on it.
 function showMuteState() {
   document.querySelectorAll('button.mute-button')
@@ -1271,6 +1271,13 @@ function turnPage(step) {
 }
 $('dots-prev').addEventListener('click', () => turnPage(-1));
 $('dots-next').addEventListener('click', () => turnPage(1));
+
+// ---------- Rules (CG-15) ----------
+// The rules are fixed text in index.html, so nothing is loaded. Focus moves to the
+// Rules heading when the screen opens, and back to the Rules button on the way out.
+
+$('menu-rules').addEventListener('click', () => showScreen('rules-screen'));
+$('rules-back').addEventListener('click', () => backToMenu($('menu-rules')));
 
 // ---------- Sign out ----------
 

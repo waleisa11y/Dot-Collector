@@ -5,9 +5,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Dot Collector</title>
-  <link rel="stylesheet" href="styles.css?v=2026-12-08b">
+  <link rel="stylesheet" href="styles.css?v=2026-12-10b">
   <script src="vendor/supabase-js-2.120.0.js" defer></script>
-  <script src="app.js?v=2026-12-08b" defer></script>
+  <script src="app.js?v=2026-12-10b" defer></script>
 </head>
 <body>
   <!-- Word results are read from here, as in Word Thread: assertive, read as a whole. -->
@@ -81,7 +81,7 @@
     <div id="welcome-screen" hidden>
       <h2 id="welcome-heading" tabindex="-1">Welcome</h2>
       <p id="welcome-note" class="note" hidden></p>
-      <!-- Mute sounds (CG-12) is on all four game screens: pressed means sounds are off. -->
+      <!-- Mute sounds (CG-12) is on every game screen: pressed means sounds are off. -->
       <button type="button" class="secondary mute-button" aria-pressed="false">Mute sounds</button>
 
       <fieldset class="choice" id="puzzle-group">
@@ -99,6 +99,7 @@
         <button type="button" id="menu-pick" class="menu-button">Walei's pick</button>
         <button type="button" id="menu-unfinished" class="menu-button">Unfinished words</button>
         <button type="button" id="dots-button" class="menu-button">Dots collected</button>
+        <button type="button" id="menu-rules" class="menu-button">Rules</button>
       </div>
 
       <button type="button" id="signout-button" class="secondary">Sign out</button>
@@ -107,9 +108,9 @@
     <!-- Screen 5: play. Enter word, Random word and Walei's pick share this screen.
          The hints part shows only for Random word and Walei's pick. -->
     <div id="play-screen" hidden>
-      <h2 id="play-heading" tabindex="-1">Enter a word</h2>
       <button type="button" id="play-back" class="secondary">Back to main menu</button>
       <button type="button" class="secondary mute-button" aria-pressed="false">Mute sounds</button>
+      <h2 id="play-heading" tabindex="-1">Enter a word</h2>
 
       <div id="hint-section" hidden>
         <h3 id="hint-heading">Hints</h3>
@@ -152,9 +153,9 @@
 
     <!-- Screen 6: Unfinished words, the hint sessions she hasn't finished (CG-10) -->
     <div id="unfinished-screen" hidden>
-      <h2 id="unfinished-heading" tabindex="-1">Unfinished words</h2>
       <button type="button" id="unfinished-back" class="secondary">Back to main menu</button>
       <button type="button" class="secondary mute-button" aria-pressed="false">Mute sounds</button>
+      <h2 id="unfinished-heading" tabindex="-1">Unfinished words</h2>
 
       <fieldset class="choice" id="unf-puzzle-group">
         <legend>Puzzle</legend>
@@ -177,9 +178,9 @@
 
     <!-- Screen 7: Dots collected (CG-08), the words she has found in one puzzle -->
     <div id="dots-screen" hidden>
-      <h2 id="dots-heading" tabindex="-1">Dots collected</h2>
       <button type="button" id="dots-back" class="secondary">Back to main menu</button>
       <button type="button" class="secondary mute-button" aria-pressed="false">Mute sounds</button>
+      <h2 id="dots-heading" tabindex="-1">Dots collected</h2>
 
       <fieldset class="choice" id="dots-puzzle-group">
         <legend>Puzzle</legend>
@@ -219,6 +220,110 @@
         <button type="button" id="dots-prev" class="secondary">Previous page</button>
         <button type="button" id="dots-next" class="secondary">Next page</button>
       </div>
+    </div>
+    <!-- Screen 8: Rules (CG-15). Fixed text: what counts as a word in each puzzle and how
+         hints work. All of the rules wording is in this one block, so the copy rewrite
+         (CG-17) changes one place. The only bank words offered as examples are the phrase
+         printed on the sliding puzzle and the examples Walei approved on December 10, 2026.
+         Ordinary words in the sentences are bank words too, as they can't be avoided. -->
+    <div id="rules-screen" hidden>
+      <button type="button" id="rules-back" class="secondary">Back to main menu</button>
+      <button type="button" class="secondary mute-button" aria-pressed="false">Mute sounds</button>
+      <h2 id="rules-heading" tabindex="-1">Rules</h2>
+
+      <p>Each puzzle has its own hidden list of words. Finding every word on a puzzle's list is 100 percent. These rules say which words are on the lists and how hints work.</p>
+
+      <h3>Words that count in both puzzles</h3>
+      <ul>
+        <li>Words come from a medium-sized American English dictionary: everyday words, such as table, plus less common words that are still real, such as zephyr.</li>
+        <li>Very rare words don't count, such as syzygy.</li>
+        <li>Spellings are American, so a British spelling doesn't count, such as colour.</li>
+        <li>Names count too: first names, such as Maria; places, such as Chicago; brands, such as Pepsi; months, such as October; and days of the week, such as Friday.</li>
+        <li>Swear words and crude words count, such as crap.</li>
+        <li>Slurs against groups of people don't count. A word that also has an everyday meaning may still count.</li>
+        <li>Acronyms and abbreviations don't count, such as NASA and approx.</li>
+        <li>Words are letters only: no apostrophes, hyphens, accents or numbers.</li>
+        <li>Capital letters don't matter, and a word counts once however it's capitalized.</li>
+        <li>Each form of a word is its own word: a plural or a past tense counts separately.</li>
+        <li>A word you find counts in every puzzle that has it.</li>
+      </ul>
+
+      <h3>Sliding puzzle words</h3>
+      <ul>
+        <li>Every word has exactly 4 letters.</li>
+        <li>Words use the letters in the phrase on the puzzle: Make word play fun.</li>
+        <li>The letter A is in the phrase twice, so a word can use A twice. Every other letter can be used once.</li>
+        <li>Words read across a row or down a column.</li>
+        <li>Words are spelled letter by letter, with no braille contractions.</li>
+      </ul>
+
+      <h3>8-cell UEB words</h3>
+      <ul>
+        <li>A word counts if it fits in 8 cells or fewer in UEB.</li>
+        <li>It can be spelled letter by letter or with contractions. If either way fits in 8 cells, the word counts.</li>
+        <li>So every word of 8 letters or fewer counts, and a longer word counts when contractions bring it down to 8 cells.</li>
+        <li>Capital signs and other indicators don't count toward the 8 cells.</li>
+        <li>Single letters don't count, except A and I.</li>
+      </ul>
+
+      <h3>Enter word</h3>
+      <ul>
+        <li>Enter word is for the words you make on the puzzle yourself.</li>
+        <li>Type a word and press Done. You hear whether it's a new word, a word you already found, or a word that isn't in this puzzle.</li>
+        <li>Enter word gives no hints. When you find a word that has hints, you can read them afterwards.</li>
+        <li>Words found here don't change your hint rating.</li>
+      </ul>
+
+      <h3>Random word</h3>
+      <ul>
+        <li>Random word chooses a word you haven't found in the puzzle you chose, and reads its first hint.</li>
+        <li>Get hint reads the next hint, up to 4 hints.</li>
+        <li>Only the hint word counts. Any other word is a wrong word and isn't saved.</li>
+        <li>After you find the word, Next word brings a new one.</li>
+        <li>A word you leave before finding it is kept in Unfinished words, so you can come back to it.</li>
+        <li>Random word only chooses words that have hints. All sliding words have hints. Many 8-cell UEB words don't yet.</li>
+      </ul>
+
+      <h3>Walei's picks</h3>
+      <ul>
+        <li>Walei's picks are a set of carefully curated words with a shared meaning that only exists between Walei and Cindy.</li>
+        <li>You meet a pick through the Walei's pick button, or by finding it yourself.</li>
+        <li>Walei's pick works like Random word: it has hints, and only the hint word counts.</li>
+        <li>A pick never comes up as a random word.</li>
+      </ul>
+
+      <h3>Hints</h3>
+      <ul>
+        <li>Hints are clues for Random word and Walei's pick only. Enter word has none.</li>
+        <li>Every hint word has 4 hints, and each is easier than the last.</li>
+        <li>Every hint gives the number of letters.</li>
+        <li>Hint 1 is a playful clue, such as a pun or a riddle.</li>
+        <li>Hint 2 is a sound clue: the kind of word, and a word it rhymes with or sounds like.</li>
+        <li>Hint 3 is a famous phrase with the word blank where the answer goes.</li>
+        <li>Hint 4 is the first letter.</li>
+        <li>No hint contains its answer.</li>
+        <li>Words without hints still count when you find them, and they count toward 100 percent.</li>
+      </ul>
+
+      <h3>Hint rating</h3>
+      <ul>
+        <li>Each puzzle has its own hint rating.</li>
+        <li>A word found with 1 hint earns 4 points, with 2 hints 3 points, with 3 hints 2 points, and with 4 hints 1 point.</li>
+        <li>Only words found with hints count toward the rating.</li>
+        <li>The fewer hints you use, the better your hint rating. The rating is the points you earned out of the points possible, shown as a percentage.</li>
+      </ul>
+
+      <h3>Dots collected</h3>
+      <p>Dots collected lists the words you've found in one puzzle, with your percentage, your hint rating and the milestones you've reached. Use Puzzle to change puzzles. Use Letter to show only the words that start with one letter. Check Only Walei's picks to show only his picks. Sort puts the words in A to Z order or in order of hints used. Open a word to read when you found it and its hints.</p>
+
+      <h3>Milestones and sounds</h3>
+      <ul>
+        <li>Each puzzle celebrates at 25, 50, 75 and 100 percent, once each.</li>
+        <li>Sounds play for a new word, a word that isn't new, a hint and a milestone.</li>
+        <li>Everything a sound tells you is also said in words.</li>
+        <li>Mute sounds turns the sounds off on this device, and it's remembered.</li>
+        <li>Sounds follow the iPhone's silent switch.</li>
+      </ul>
     </div>
   </main>
 

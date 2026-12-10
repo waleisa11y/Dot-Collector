@@ -196,3 +196,10 @@ select:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 #play-back { margin-bottom: 1.25rem; }
 .after-actions { margin-top: 1.25rem; }
 #unfinished-back { margin-bottom: 1.25rem; }
+
+/* ---------- Rules (CG-15) ---------- */
+
+#rules-back { margin-bottom: 1.25rem; }
+#rules-screen ul { margin: 0 0 1.25rem; padding-left: 1.5rem; }
+#rules-screen li { margin: 0 0 0.5rem; }
+#rules-screen p { margin: 0 0 1.25rem; }

@@ -5,9 +5,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Dot Collector</title>
-  <link rel="stylesheet" href="styles.css?v=2026-12-10b">
+  <link rel="stylesheet" href="styles.css?v=2026-12-10d">
   <script src="vendor/supabase-js-2.120.0.js" defer></script>
-  <script src="app.js?v=2026-12-10b" defer></script>
+  <script src="app.js?v=2026-12-10d" defer></script>
 </head>
 <body>
   <!-- Word results are read from here, as in Word Thread: assertive, read as a whole. -->
@@ -17,6 +17,29 @@
     <h1 id="page-title">Dot Collector</h1>
 
     <p id="loading">Loading…</p>
+
+    <!-- The menu (CG-25), on every signed-in screen, in the same order. It is a plain
+         list of buttons, never a nav element: no region landmarks in this game.
+         On a narrow screen the Menu button shows and hides the list. On a wide screen
+         the Menu heading and the whole list show, and the Menu button is not there. -->
+    <div id="site-menu" hidden>
+      <h2 id="menu-heading" class="menu-heading">Menu</h2>
+      <button type="button" id="menu-toggle" class="secondary" aria-expanded="false" aria-controls="menu-list">Menu</button>
+      <ul id="menu-list" class="site-menu-list" role="list">
+        <li><button type="button" id="nav-home" class="nav-button" data-nav="home">Home</button></li>
+        <li><button type="button" id="nav-rules" class="nav-button" data-nav="rules">Rules</button></li>
+        <li><button type="button" id="nav-dots" class="nav-button" data-nav="dots">Dots collected</button></li>
+        <li><button type="button" id="nav-entry" class="nav-button" data-nav="entry">Enter word</button></li>
+        <li><button type="button" id="nav-random" class="nav-button" data-nav="random">Random word</button></li>
+        <li><button type="button" id="nav-pick" class="nav-button" data-nav="pick">Walei's pick</button></li>
+        <li><button type="button" id="nav-unfinished" class="nav-button" data-nav="unfinished">Unfinished words</button></li>
+        <!-- Mute sounds (CG-12): pressed means sounds are off. One button, here only. -->
+        <li><button type="button" id="nav-mute" class="nav-button mute-button" aria-pressed="false">Mute sounds</button></li>
+        <li><button type="button" id="signout-button" class="nav-button">Sign out</button></li>
+        <!-- Narrow screens only: closes the list, the same as pressing Menu again. -->
+        <li id="menu-close-item"><button type="button" id="menu-close" class="nav-button">Close menu</button></li>
+      </ul>
+    </div>
 
     <!-- Screen 1: sign in -->
     <div id="signin-screen" hidden>
@@ -77,12 +100,12 @@
       </form>
     </div>
 
-    <!-- Screen 4: signed in, the main menu (CG-10) -->
+    <!-- Screen 4: signed in, the home screen (CG-25; it was the main menu, CG-10) -->
     <div id="welcome-screen" hidden>
-      <h2 id="welcome-heading" tabindex="-1">Welcome</h2>
+      <h2 id="welcome-heading" tabindex="-1">Home</h2>
       <p id="welcome-note" class="note" hidden></p>
-      <!-- Mute sounds (CG-12) is on every game screen: pressed means sounds are off. -->
-      <button type="button" class="secondary mute-button" aria-pressed="false">Mute sounds</button>
+      <!-- The greeting, such as "Welcome, Cindy. ", is filled in from the account's first name. -->
+      <p id="home-intro"><span id="home-greeting"></span>Find the words hidden in your two braille puzzles. There are three ways to play: Enter word, Random word and Walei's pick. Unfinished words holds the hint words you haven't found yet.</p>
 
       <fieldset class="choice" id="puzzle-group">
         <legend>Puzzle</legend>
@@ -94,22 +117,18 @@
       <p id="menu-rating" class="dots-progress"></p>
 
       <div class="menu">
-        <button type="button" id="menu-entry" class="menu-button">Enter word</button>
-        <button type="button" id="menu-random" class="menu-button">Random word</button>
-        <button type="button" id="menu-pick" class="menu-button">Walei's pick</button>
-        <button type="button" id="menu-unfinished" class="menu-button">Unfinished words</button>
-        <button type="button" id="dots-button" class="menu-button">Dots collected</button>
-        <button type="button" id="menu-rules" class="menu-button">Rules</button>
+        <button type="button" id="menu-entry" class="menu-button" data-nav="entry">Enter word</button>
+        <button type="button" id="menu-random" class="menu-button" data-nav="random">Random word</button>
+        <button type="button" id="menu-pick" class="menu-button" data-nav="pick">Walei's pick</button>
+        <button type="button" id="menu-unfinished" class="menu-button" data-nav="unfinished">Unfinished words</button>
+        <button type="button" id="dots-button" class="menu-button" data-nav="dots">Dots collected</button>
+        <button type="button" id="menu-rules" class="menu-button" data-nav="rules">Rules</button>
       </div>
-
-      <button type="button" id="signout-button" class="secondary">Sign out</button>
     </div>
 
     <!-- Screen 5: play. Enter word, Random word and Walei's pick share this screen.
          The hints part shows only for Random word and Walei's pick. -->
     <div id="play-screen" hidden>
-      <button type="button" id="play-back" class="secondary">Back to main menu</button>
-      <button type="button" class="secondary mute-button" aria-pressed="false">Mute sounds</button>
       <h2 id="play-heading" tabindex="-1">Enter a word</h2>
 
       <div id="hint-section" hidden>
@@ -146,6 +165,7 @@
       <!-- After she finds the hint word, the field is hidden and these follow the result. -->
       <div id="after-actions" class="actions after-actions" hidden>
         <button type="button" id="next-word" class="primary" hidden>Next word</button>
+        <button type="button" id="next-unfinished" class="secondary" hidden>Next unfinished word</button>
         <button type="button" id="play-random" class="secondary" hidden>Random word</button>
         <button type="button" id="play-close" class="secondary" hidden>Close</button>
       </div>
@@ -153,8 +173,6 @@
 
     <!-- Screen 6: Unfinished words, the hint sessions she hasn't finished (CG-10) -->
     <div id="unfinished-screen" hidden>
-      <button type="button" id="unfinished-back" class="secondary">Back to main menu</button>
-      <button type="button" class="secondary mute-button" aria-pressed="false">Mute sounds</button>
       <h2 id="unfinished-heading" tabindex="-1">Unfinished words</h2>
 
       <fieldset class="choice" id="unf-puzzle-group">
@@ -178,8 +196,6 @@
 
     <!-- Screen 7: Dots collected (CG-08), the words she has found in one puzzle -->
     <div id="dots-screen" hidden>
-      <button type="button" id="dots-back" class="secondary">Back to main menu</button>
-      <button type="button" class="secondary mute-button" aria-pressed="false">Mute sounds</button>
       <h2 id="dots-heading" tabindex="-1">Dots collected</h2>
 
       <fieldset class="choice" id="dots-puzzle-group">
@@ -227,8 +243,6 @@
          printed on the sliding puzzle and the examples Walei approved on December 10, 2026.
          Ordinary words in the sentences are bank words too, as they can't be avoided. -->
     <div id="rules-screen" hidden>
-      <button type="button" id="rules-back" class="secondary">Back to main menu</button>
-      <button type="button" class="secondary mute-button" aria-pressed="false">Mute sounds</button>
       <h2 id="rules-heading" tabindex="-1">Rules</h2>
 
       <p>Each puzzle has its own hidden list of words. Finding every word on a puzzle's list is 100 percent. These rules say which words are on the lists and how hints work.</p>
@@ -279,7 +293,7 @@
         <li>Random word chooses a word you haven't found in the puzzle you chose, and reads its first hint.</li>
         <li>Get hint reads the next hint, up to 4 hints.</li>
         <li>Only the hint word counts. Any other word is a wrong word and isn't saved.</li>
-        <li>After you find the word, Next word brings a new one.</li>
+        <li>After you find the word, Next word brings a new one, and Next unfinished word opens a word you left unfinished.</li>
         <li>A word you leave before finding it is kept in Unfinished words, so you can come back to it.</li>
         <li>Random word only chooses words that have hints. All sliding words have hints. Many 8-cell UEB words don't yet.</li>
       </ul>
@@ -321,10 +335,21 @@
         <li>Each puzzle celebrates at 25, 50, 75 and 100 percent, once each.</li>
         <li>Sounds play for a new word, a word that isn't new, a hint and a milestone.</li>
         <li>Everything a sound tells you is also said in words.</li>
-        <li>Mute sounds turns the sounds off on this device, and it's remembered.</li>
+        <li>Mute sounds, in the menu, turns the sounds off on this device, and it's remembered.</li>
         <li>Sounds follow the iPhone's silent switch.</li>
       </ul>
     </div>
+
+    <!-- Asked when she presses Random word in the menu while a hint word she hasn't
+         found is on screen (CG-25, Walei, December 10, 2026). -->
+    <dialog id="newword-dialog" aria-labelledby="newword-heading" aria-describedby="newword-text">
+      <h2 id="newword-heading" tabindex="-1" autofocus>Start a new word?</h2>
+      <p id="newword-text">The word you're on will be kept in Unfinished words.</p>
+      <div class="actions">
+        <button type="button" id="newword-start" class="primary">Start new word</button>
+        <button type="button" id="newword-keep" class="secondary">Keep this word</button>
+      </div>
+    </dialog>
   </main>
 
 </body>

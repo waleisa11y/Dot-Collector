@@ -1,6 +1,7 @@
 // Dot Collector: sign-in, password reset (CG-06), word entry (CG-07), Dots collected (CG-08),
-// the main menu with Random word, Walei's pick and Unfinished words (CG-10), and sounds,
-// the Mute sounds button and milestones (CG-12), and the Rules screen (CG-15).
+// Random word, Walei's pick and Unfinished words (CG-10), sounds, the Mute sounds button
+// and milestones (CG-12), the Rules screen (CG-15), and the home screen and the menu on
+// every signed-in screen (CG-25).
 // Only the project address and the publishable key belong here. Never a secret key.
 'use strict';
 
@@ -37,6 +38,12 @@ function showScreen(id, { focusHeading = true, focusTarget = null } = {}) {
   for (const s of screens) $(s).hidden = s !== id;
   currentScreen = id;
   clearAnnouncement();
+  // The menu (CG-25) shows on the signed-in screens only. It closes whenever a screen
+  // opens, and the item for the screen now showing is marked as current.
+  $('site-menu').hidden = !GAME_SCREENS.includes(id);
+  setMenuOpen(false);
+  closeNewWordDialog();
+  updateMenuCurrent();
   if (focusHeading || focusTarget) {
     // A short wait lets VoiceOver on iPhone catch up with the new screen before
     // focus moves, so it doesn't read a field from the screen that just closed.
@@ -95,8 +102,10 @@ function firstName(user) {
 }
 
 function showWelcome(user, note = '', focusHeading = true) {
+  // The heading is Home, like the menu item, and the greeting starts the paragraph
+  // (Walei, December 10, 2026).
   const name = firstName(user);
-  $('welcome-heading').textContent = name ? `Welcome, ${name}` : 'Welcome';
+  $('home-greeting').textContent = name ? `Welcome, ${name}. ` : 'Welcome. ';
   showNote('welcome-note', note);
   restoreChoices();
   resetPlay();
@@ -378,8 +387,9 @@ function announceWithSound(text, sound) {
   announce(text);
 }
 
-// Mute sounds is on every game screen and reads as a pressed or not pressed
-// button, like Show password. Focus stays on it.
+// Mute sounds is one button in the menu (CG-25; it was on every game screen) and reads
+// as a pressed or not pressed button, like Show password. Focus stays on it, and on a
+// narrow screen the menu stays open.
 function showMuteState() {
   document.querySelectorAll('button.mute-button')
     .forEach((btn) => btn.setAttribute('aria-pressed', String(muted)));
@@ -452,7 +462,7 @@ function setChoice(name, value) {
   if (el) el.checked = true;
 }
 
-// The main menu, Unfinished words and Dots collected each have Puzzle choices,
+// The home screen, Unfinished words and Dots collected each have Puzzle choices,
 // named with these prefixes.
 const CHOICE_PREFIXES = ['', 'unf-', 'dots-'];
 
@@ -510,7 +520,7 @@ const hasRating = (rating) => Boolean(rating && rating.hint_words > 0);
 const ratingLevel = (percent) => RATING_LEVELS.find((l) => Number(percent) >= l.from).name;
 // Such as "75 percent, Dot detective".
 const ratingShort = (rating) => `${Number(rating.percent)} percent, ${ratingLevel(rating.percent)}`;
-// The line on the main menu and on Dots collected.
+// The line on the home screen and on Dots collected.
 function ratingText(rating) {
   if (!hasRating(rating)) return 'No hint rating yet.';
   return `Hint rating, ${ratingShort(rating)}. ${plural(rating.hint_words, 'word', 'words')} found with hints.`;
@@ -696,16 +706,64 @@ $('word-form').addEventListener('submit', async (event) => {
   }
 });
 
-// ---------- Main menu, Random word and Walei's pick (CG-10) ----------
+// ---------- The menu on every signed-in screen (CG-25) ----------
+// Walei's choices, December 10, 2026: a plain list of buttons, not a nav element; on a
+// narrow screen a Menu button shows and hides it and focus stays on that button; the
+// current screen's item is marked with aria-current; no Back to main menu anywhere.
+
+function setMenuOpen(open) {
+  $('site-menu').classList.toggle('open', open);
+  $('menu-toggle').setAttribute('aria-expanded', String(open));
+}
+const menuIsOpen = () => $('site-menu').classList.contains('open');
+
+$('menu-toggle').addEventListener('click', () => setMenuOpen(!menuIsOpen()));
+
+// Close menu, the last item on a narrow screen, closes the list and puts focus back on
+// the Menu button (Walei, December 10, 2026). Pressing Menu again still closes it too.
+$('menu-close').addEventListener('click', () => {
+  setMenuOpen(false);
+  $('menu-toggle').focus();
+});
+
+// Escape closes the open menu and puts focus back on the Menu button.
+$('site-menu').addEventListener('keydown', (event) => {
+  if (event.key !== 'Escape' || !menuIsOpen() || $('menu-toggle').offsetParent === null) return;
+  setMenuOpen(false);
+  $('menu-toggle').focus();
+});
+
+// Which menu item is the screen now showing. Enter word, Random word and Walei's pick
+// share the play screen, so there it goes by the kind of word on screen, including a
+// word opened from Unfinished words.
+function currentNavKey() {
+  if (currentScreen === 'welcome-screen') return 'home';
+  if (currentScreen === 'rules-screen') return 'rules';
+  if (currentScreen === 'dots-screen') return 'dots';
+  if (currentScreen === 'unfinished-screen') return 'unfinished';
+  if (currentScreen !== 'play-screen') return '';
+  if (play.mode !== 'hint') return 'entry';
+  return play.kind === 'pick' ? 'pick' : 'random';
+}
+
+function updateMenuCurrent() {
+  const key = currentNavKey();
+  document.querySelectorAll('#menu-list [data-nav]').forEach((btn) => {
+    if (btn.dataset.nav === key) btn.setAttribute('aria-current', 'page');
+    else btn.removeAttribute('aria-current');
+  });
+}
+
+// ---------- Home, Random word and Walei's pick (CG-10) ----------
 
 // One play screen does Enter word (mode "entry") and the hint words (mode "hint").
 // A hint word's state is "hinting" until she finds it, then "found" (Next word is
 // offered), or "no-picks" after the last Walei's pick (Random word and Close).
-const play = { mode: 'entry', kind: 'random', bank: 'sliding', session: null, state: 'none', opener: null };
+const play = { mode: 'entry', kind: 'random', bank: 'sliding', session: null, state: 'none' };
 let fetchingHint = false;
 
 function resetPlay() {
-  Object.assign(play, { mode: 'entry', kind: 'random', session: null, state: 'none', opener: null });
+  Object.assign(play, { mode: 'entry', kind: 'random', session: null, state: 'none' });
   clearResult();
   $('word-input').value = '';
   $('hint-list').replaceChildren();
@@ -716,8 +774,11 @@ function resetPlay() {
 const AFTER_HEADING_MS = 1200;
 function announceAfterHeading(text, sound = '') {
   const screen = currentScreen;
+  const session = play.session;
   setTimeout(() => {
-    if (currentScreen !== screen) return;
+    // With the menu (CG-25) she can go from one play screen to another, so the word
+    // on screen must still be the same one too.
+    if (currentScreen !== screen || play.session !== session) return;
     if (sound) announceWithSound(text, sound); else announce(text);
   }, AFTER_HEADING_MS - ANNOUNCE_DELAY_MS);
 }
@@ -741,13 +802,14 @@ function renderPlay() {
   $('word-form').hidden = solved;
   $('get-hint').hidden = !(hint && play.state === 'hinting' && play.session.hints_shown < 4);
   $('after-actions').hidden = !solved;
-  $('next-word').hidden = !(hint && play.state === 'found');
+  $('next-word').hidden = $('next-unfinished').hidden = !(hint && play.state === 'found');
   $('play-random').hidden = $('play-close').hidden = !(hint && play.state === 'no-picks');
+  updateMenuCurrent(); // the kind of word can change without the screen changing
 }
 
-function openPlay({ mode, session = null, opener = null, announceText = '' }) {
+function openPlay({ mode, session = null, announceText = '' }) {
   Object.assign(play, {
-    mode, session, opener,
+    mode, session,
     kind: session ? session.kind : 'random',
     bank: session ? session.bank : currentBank(),
     state: session ? 'hinting' : 'none',
@@ -761,8 +823,9 @@ function openPlay({ mode, session = null, opener = null, announceText = '' }) {
   if (announceText) announceAfterHeading(announceText, 'hint');
 }
 
-function backToMenu(target) {
-  showScreen('welcome-screen', { focusHeading: false, focusTarget: target || $('welcome-heading') });
+// Home in the menu, and Close after the last pick. Focus goes to the Home heading.
+function goHome() {
+  showScreen('welcome-screen');
   loadMenuRating(currentBank()); // quietly: the rating may have changed while she played
 }
 
@@ -778,25 +841,93 @@ function handleRpcFailure(error, message) {
   announce(message);
 }
 
-$('menu-entry').addEventListener('click', () => openPlay({ mode: 'entry', opener: $('menu-entry') }));
-
-$('menu-random').addEventListener('click', async () => {
+// Open a new random word in the puzzle she chose. When there are none, say so and
+// stay where she is: focus doesn't move, and on a narrow screen the menu stays open.
+async function startRandom() {
   if (fetchingHint) return;
   fetchingHint = true;
   const bank = currentBank();
   try {
     const session = await newRandomSession(bank);
     if (!session) return announce(noWordsText(bank));
-    openPlay({ mode: 'hint', session, opener: $('menu-random'), announceText: latestHint(session) });
+    openPlay({ mode: 'hint', session, announceText: latestHint(session) });
   } catch (error) {
     handleRpcFailure(error, "Couldn't get a random word. Try again.");
   } finally {
     fetchingHint = false;
   }
+}
+
+// Random word in the menu, pressed while a hint word she hasn't found is on screen,
+// asks first (Walei, December 10, 2026): each press brings a new word, and the one she
+// leaves goes to Unfinished words. Focus goes to the dialog's heading. Keep this word,
+// or Escape, closes the menu and puts focus back in the Enter word field.
+const newWordDialog = $('newword-dialog');
+let startingNewWord = false;
+
+function closeNewWordDialog() {
+  if (newWordDialog.open) newWordDialog.close();
+}
+
+function askNewWord() {
+  startingNewWord = false;
+  if (typeof newWordDialog.showModal !== 'function') return startRandom(); // very old browser: no question
+  newWordDialog.showModal();
+  setTimeout(() => { if (newWordDialog.open) $('newword-heading').focus(); }, 300);
+}
+
+$('newword-start').addEventListener('click', async () => {
+  startingNewWord = true;
+  const screen = currentScreen;
+  const session = play.session;
+  closeNewWordDialog();
+  await startRandom();
+  // No word came, so she is still on her word: back to Random word in the menu.
+  if (currentScreen === screen && play.session === session) $('nav-random').focus();
 });
 
-// The daily picks unlock in CG-16. Until then there's no pick to open.
-$('menu-pick').addEventListener('click', () => announce("No Walei's pick today, check back tomorrow."));
+$('newword-keep').addEventListener('click', () => closeNewWordDialog());
+
+newWordDialog.addEventListener('close', () => {
+  if (startingNewWord || currentScreen !== 'play-screen') return;
+  setMenuOpen(false);
+  setTimeout(() => { if (currentScreen === 'play-screen' && !newWordDialog.open) $('word-input').focus(); }, 300);
+});
+
+function pressRandom(button) {
+  const unfinishedWordOpen = currentScreen === 'play-screen' && play.mode === 'hint' && play.state === 'hinting';
+  if (unfinishedWordOpen && button.closest('#menu-list')) return askNewWord();
+  return startRandom();
+}
+
+function openUnfinished() {
+  syncChoices('');
+  showScreen('unfinished-screen');
+  loadUnfinished();
+}
+
+function openDots() {
+  syncChoices('');
+  showScreen('dots-screen');
+  loadDots();
+}
+
+// The menu items and the home screen's buttons do the same things, so each kind is
+// handled in one place. Choosing the screen she is already on opens it afresh.
+const NAV_ACTIONS = {
+  home: () => goHome(),
+  // The rules are fixed text in index.html, so nothing is loaded (CG-15).
+  rules: () => showScreen('rules-screen'),
+  dots: () => openDots(),
+  entry: () => openPlay({ mode: 'entry' }),
+  random: (button) => pressRandom(button),
+  // The daily picks unlock in CG-16. Until then there's no pick to open.
+  pick: () => announce("No Walei's pick today, check back tomorrow."),
+  unfinished: () => openUnfinished(),
+};
+document.querySelectorAll('button[data-nav]').forEach((button) => {
+  button.addEventListener('click', () => NAV_ACTIONS[button.dataset.nav](button));
+});
 
 $('get-hint').addEventListener('click', async () => {
   if (fetchingHint || !play.session) return;
@@ -860,6 +991,25 @@ async function nextWord() {
 
 $('next-word').addEventListener('click', () => nextWord());
 
+// Next unfinished word, on the success screen (Walei, December 10, 2026): opens the
+// oldest word she left unfinished in this puzzle, random or pick. When there are
+// none, it says so and focus stays on the button.
+$('next-unfinished').addEventListener('click', async () => {
+  if (fetchingHint) return;
+  fetchingHint = true;
+  try {
+    const { data, error } = await client.rpc('list_sessions', { p_bank: play.bank });
+    if (error) throw error;
+    const next = (data || [])[0];
+    if (!next) return announce(`No unfinished words in ${BANK_NAMES[play.bank]}.`);
+    showNextSession(next, 'Unfinished word.');
+  } catch (error) {
+    handleRpcFailure(error, "Couldn't open the next unfinished word. Try again.");
+  } finally {
+    fetchingHint = false;
+  }
+});
+
 $('play-random').addEventListener('click', async () => {
   if (fetchingHint) return;
   fetchingHint = true;
@@ -872,8 +1022,7 @@ $('play-random').addEventListener('click', async () => {
   }
 });
 
-$('play-close').addEventListener('click', () => backToMenu($('menu-pick')));
-$('play-back').addEventListener('click', () => backToMenu(play.opener));
+$('play-close').addEventListener('click', () => goHome());
 
 // ---------- Unfinished words (CG-10) ----------
 
@@ -896,9 +1045,7 @@ function renderUnfinished() {
     btn.className = 'dots-word';
     // Hint 1 names the word, since the word itself is never shown. Hints give the letter count.
     btn.textContent = `${s.hints[0] || 'Hint coming soon.'} ${s.hints_shown} of 4 hints.`;
-    btn.addEventListener('click', () => openPlay({
-      mode: 'hint', session: s, opener: $('menu-unfinished'), announceText: latestHint(s),
-    }));
+    btn.addEventListener('click', () => openPlay({ mode: 'hint', session: s, announceText: latestHint(s) }));
     li.append(btn);
     return li;
   }));
@@ -936,17 +1083,9 @@ async function loadUnfinished({ announceIt = false } = {}) {
     renderUnfinished();
     $('unfinished-empty').hidden = true;
     $('unfinished-count').textContent = '';
-    $('unfinished-error').textContent = "Couldn't load your unfinished words. Check your internet connection, then go back and try again.";
+    $('unfinished-error').textContent = "Couldn't load your unfinished words. Check your internet connection, then choose Unfinished words in the menu to try again.";
   }
 }
-
-$('menu-unfinished').addEventListener('click', () => {
-  syncChoices('');
-  showScreen('unfinished-screen');
-  loadUnfinished();
-});
-
-$('unfinished-back').addEventListener('click', () => backToMenu($('menu-unfinished')));
 
 document.querySelectorAll('input[name="unf-puzzle"]').forEach((radio) => {
   radio.addEventListener('change', () => {
@@ -977,7 +1116,7 @@ function progressText(p) {
 // she has already switched again is ignored.
 let progressRequest = 0;
 
-// The main menu's hint rating line (CG-11). speak: also read the progress and the
+// The home screen's hint rating line (CG-11). speak: also read the progress and the
 // rating, as when she changes puzzle. Without it the line is filled in quietly.
 async function loadMenuRating(bank, { speak = false } = {}) {
   const mine = ++progressRequest;
@@ -1161,7 +1300,7 @@ async function loadDots({ announceIt = false } = {}) {
     dots.words = [];
     renderDots();
     $('dots-empty').hidden = true;
-    $('dots-error').textContent = "Couldn't load your dots. Check your internet connection, then go back and try again.";
+    $('dots-error').textContent = "Couldn't load your dots. Check your internet connection, then choose Dots collected in the menu to try again.";
   }
 }
 
@@ -1214,14 +1353,6 @@ async function toggleDetails(btn, panel, item) {
   }
 }
 
-$('dots-button').addEventListener('click', () => {
-  syncChoices('');
-  showScreen('dots-screen');
-  loadDots();
-});
-
-$('dots-back').addEventListener('click', () => backToMenu($('dots-button')));
-
 document.querySelectorAll('input[name="dots-puzzle"]').forEach((radio) => {
   radio.addEventListener('change', () => {
     syncChoices('dots-');
@@ -1271,13 +1402,6 @@ function turnPage(step) {
 }
 $('dots-prev').addEventListener('click', () => turnPage(-1));
 $('dots-next').addEventListener('click', () => turnPage(1));
-
-// ---------- Rules (CG-15) ----------
-// The rules are fixed text in index.html, so nothing is loaded. Focus moves to the
-// Rules heading when the screen opens, and back to the Rules button on the way out.
-
-$('menu-rules').addEventListener('click', () => showScreen('rules-screen'));
-$('rules-back').addEventListener('click', () => backToMenu($('menu-rules')));
 
 // ---------- Sign out ----------
 

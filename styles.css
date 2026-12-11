@@ -198,7 +198,8 @@ select:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 
 /* ---------- The menu on every signed-in screen (CG-25) ---------- */
 
-/* Nothing here is fixed or sticky, so the menu never covers the control with focus. */
+/* On a narrow screen the Menu button stays at the top while the page scrolls (CG-21).
+   Nothing else is fixed or sticky. */
 #site-menu { margin: 0 0 1.5rem; }
 .menu-heading { font-size: 1.4rem; margin: 0 0 0.75rem; }
 /* role="list" is set in the page, because Safari stops announcing lists without bullets. */
@@ -219,17 +220,53 @@ select:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 #menu-toggle { font-weight: 600; }
 #menu-toggle[aria-expanded="true"] { border-width: 3px; }
 
-/* Narrow screens, such as the iPhone, and a wide screen zoomed to 200 percent: the Menu
-   button shows and hides the list, and the list is one item to a line. */
+/* Narrow screens, such as the iPhone, and a wide screen zoomed to 200 percent. */
 @media (max-width: 767.98px) {
+  /* When focus moves to something, the page leaves the height of the Menu bar free
+     above it, so the bar never covers it. app.js measures the bar into --bar-h. */
+  html { scroll-padding-top: calc(var(--bar-h, 0px) + 8px); }
+  /* The bar runs the full width of the screen; everything else keeps its width. */
+  main { max-width: none; }
+  main > * { max-width: 32rem; }
+  /* Sticky: the bar keeps its own place in the page, so it covers nothing at the top,
+     and stays in view once the page scrolls past it. A solid background and a line. */
+  #menu-bar {
+    position: sticky;
+    top: 0;
+    z-index: 10;
+    max-width: none;
+    margin: 0 -2rem 1.5rem;
+    padding: 0.5rem 2rem;
+    background: var(--bg);
+    border-bottom: 2px solid var(--border);
+  }
+  #site-menu { margin: 0; }
   .menu-heading { display: none; }
-  .site-menu-list { flex-direction: column; margin-top: 0.75rem; }
+  .site-menu-list { flex-direction: column; flex-wrap: nowrap; }
   .site-menu-list .nav-button { width: 100%; text-align: left; }
   #site-menu:not(.open) .site-menu-list { display: none; }
+  /* The open list covers the screen below the Menu button until it is closed, and
+     scrolls inside itself when it is taller than the screen (Walei, December 10, 2026).
+     app.js sets --menu-top to the bottom of the bar and makes the page behind inert. */
+  #site-menu.open .site-menu-list {
+    position: fixed;
+    z-index: 9;
+    top: var(--menu-top, 0px);
+    left: 0;
+    right: 0;
+    bottom: 0;
+    max-width: none;
+    box-sizing: border-box;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 1rem 2rem 2rem;
+    background: var(--bg);
+  }
 }
-/* Wide screens: the Menu heading and the whole list, wrapping onto more lines as needed. */
+/* Wide screens: the Menu heading and the whole list, wrapping onto more lines as needed.
+   Nothing stays at the top there. */
 @media (min-width: 768px) {
-  #menu-toggle, #menu-close-item { display: none; }
+  #menu-bar, #menu-close-item { display: none; }
 }
 
 /* The Start a new word? dialog. */

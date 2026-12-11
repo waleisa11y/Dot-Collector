@@ -5,9 +5,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Dot Collector</title>
-  <link rel="stylesheet" href="styles.css?v=2026-12-10d">
+  <link rel="stylesheet" href="styles.css?v=2026-12-10e">
   <script src="vendor/supabase-js-2.120.0.js" defer></script>
-  <script src="app.js?v=2026-12-10d" defer></script>
+  <script src="app.js?v=2026-12-10e" defer></script>
 </head>
 <body>
   <!-- Word results are read from here, as in Word Thread: assertive, read as a whole. -->
@@ -22,9 +22,14 @@
          list of buttons, never a nav element: no region landmarks in this game.
          On a narrow screen the Menu button shows and hides the list. On a wide screen
          the Menu heading and the whole list show, and the Menu button is not there. -->
+    <!-- The Menu button (CG-21) sits in its own plain div, so on a narrow screen it can
+         stay at the top while the page scrolls. It is still right before the list in
+         the code, so the reading order is the same as before. -->
+    <div id="menu-bar" hidden>
+      <button type="button" id="menu-toggle" class="secondary" aria-expanded="false" aria-controls="menu-list">Menu</button>
+    </div>
     <div id="site-menu" hidden>
       <h2 id="menu-heading" class="menu-heading">Menu</h2>
-      <button type="button" id="menu-toggle" class="secondary" aria-expanded="false" aria-controls="menu-list">Menu</button>
       <ul id="menu-list" class="site-menu-list" role="list">
         <li><button type="button" id="nav-home" class="nav-button" data-nav="home">Home</button></li>
         <li><button type="button" id="nav-rules" class="nav-button" data-nav="rules">Rules</button></li>

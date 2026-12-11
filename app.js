@@ -1,7 +1,7 @@
 // Dot Collector: sign-in, password reset (CG-06), word entry (CG-07), Dots collected (CG-08),
 // Random word, Walei's pick and Unfinished words (CG-10), sounds, the Mute sounds button
 // and milestones (CG-12), the Rules screen (CG-15), and the home screen and the menu on
-// every signed-in screen (CG-25).
+// every signed-in screen (CG-25), and the Menu button that stays at the top (CG-21).
 // Only the project address and the publishable key belong here. Never a secret key.
 'use strict';
 
@@ -40,7 +40,7 @@ function showScreen(id, { focusHeading = true, focusTarget = null } = {}) {
   clearAnnouncement();
   // The menu (CG-25) shows on the signed-in screens only. It closes whenever a screen
   // opens, and the item for the screen now showing is marked as current.
-  $('site-menu').hidden = !GAME_SCREENS.includes(id);
+  $('site-menu').hidden = $('menu-bar').hidden = !GAME_SCREENS.includes(id);
   setMenuOpen(false);
   closeNewWordDialog();
   updateMenuCurrent();
@@ -714,8 +714,69 @@ $('word-form').addEventListener('submit', async (event) => {
 function setMenuOpen(open) {
   $('site-menu').classList.toggle('open', open);
   $('menu-toggle').setAttribute('aria-expanded', String(open));
+  updateMenuCover();
 }
+
+// ---------- The Menu button stays at the top on a narrow screen (CG-21) ----------
+// Walei's choices, December 10, 2026: on a narrow screen the Menu button alone stays
+// at the top while the page scrolls, and the open list covers the screen until it is
+// closed. Nothing stays at the top on a wide screen. The code order is unchanged.
+const narrowScreen = window.matchMedia('(max-width: 767.98px)');
+const menuBar = $('menu-bar');
+
+// While the list covers the screen, the page behind it can't be reached or pressed
+// (inert). The announcer is outside main, so announcements are still read.
+function updateMenuCover() {
+  const cover = narrowScreen.matches && $('site-menu').classList.contains('open');
+  // If focus is in the page that is about to be covered, such as the Enter word field,
+  // it goes to the Menu button first, so focus is never left on something unreachable.
+  const focused = document.activeElement;
+  if (cover && focused && focused !== document.body && !focused.closest('#menu-bar, #menu-list, dialog')) {
+    focusMenuButton();
+  }
+  for (const el of document.querySelector('main').children) {
+    if (el === menuBar || el.id === 'site-menu' || el.tagName === 'DIALOG') continue;
+    el.inert = cover;
+  }
+  placeMenuList();
+}
+
+// The open list starts right under the Menu button, wherever the button is.
+function placeMenuList() {
+  if (!narrowScreen.matches || !$('site-menu').classList.contains('open')) return;
+  const top = Math.max(0, Math.round(menuBar.getBoundingClientRect().bottom));
+  document.documentElement.style.setProperty('--menu-top', `${top}px`);
+}
+window.addEventListener('scroll', placeMenuList, { passive: true });
+window.addEventListener('resize', placeMenuList);
+narrowScreen.addEventListener('change', updateMenuCover);
+
+// The bar's height, for the space the page leaves above whatever has focus. It is
+// measured, so it grows with the text size.
+function measureMenuBar() {
+  document.documentElement.style.setProperty('--bar-h', `${menuBar.offsetHeight}px`);
+  placeMenuList();
+}
+if (window.ResizeObserver) new ResizeObserver(measureMenuBar).observe(menuBar);
+window.addEventListener('resize', measureMenuBar);
+
+// A last check whenever focus moves: if what has focus is under the bar, scroll just
+// enough to show all of it. Things inside the bar and the open list are left alone.
+document.addEventListener('focusin', (event) => {
+  const el = event.target;
+  if (!narrowScreen.matches || menuBar.hidden || !el.getBoundingClientRect) return;
+  if (el.closest('#menu-bar, #menu-list, dialog')) return;
+  requestAnimationFrame(() => {
+    const bar = menuBar.getBoundingClientRect();
+    if (bar.top > 0.5) return; // the bar is still in its place in the page
+    const gap = el.getBoundingClientRect().top - bar.bottom;
+    if (gap < 4) window.scrollBy(0, gap - 8);
+  });
+});
 const menuIsOpen = () => $('site-menu').classList.contains('open');
+// The Menu button is always in view on a narrow screen, so putting focus back on it
+// must not scroll the page: she stays where she was reading (CG-21).
+const focusMenuButton = () => $('menu-toggle').focus({ preventScroll: true });
 
 $('menu-toggle').addEventListener('click', () => setMenuOpen(!menuIsOpen()));
 
@@ -723,15 +784,18 @@ $('menu-toggle').addEventListener('click', () => setMenuOpen(!menuIsOpen()));
 // the Menu button (Walei, December 10, 2026). Pressing Menu again still closes it too.
 $('menu-close').addEventListener('click', () => {
   setMenuOpen(false);
-  $('menu-toggle').focus();
+  focusMenuButton();
 });
 
 // Escape closes the open menu and puts focus back on the Menu button.
-$('site-menu').addEventListener('keydown', (event) => {
-  if (event.key !== 'Escape' || !menuIsOpen() || $('menu-toggle').offsetParent === null) return;
-  setMenuOpen(false);
-  $('menu-toggle').focus();
-});
+// The Menu button is in its own bar (CG-21), so both parts listen.
+for (const part of [$('menu-bar'), $('site-menu')]) {
+  part.addEventListener('keydown', (event) => {
+    if (event.key !== 'Escape' || !menuIsOpen() || !narrowScreen.matches) return;
+    setMenuOpen(false);
+    focusMenuButton();
+  });
+}
 
 // Which menu item is the screen now showing. Enter word, Random word and Walei's pick
 // share the play screen, so there it goes by the kind of word on screen, including a

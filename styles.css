@@ -53,7 +53,7 @@ input {
 }
 input[aria-invalid="true"] { border-color: var(--error); border-width: 3px; }
 
-button {
+button, .button {
   font: inherit;
   min-height: 44px;
   min-width: 44px;
@@ -61,13 +61,13 @@ button {
   border-radius: 6px;
   cursor: pointer;
 }
-button.primary {
+button.primary, .button.primary {
   background: var(--accent);
   color: var(--accent-text);
   border: 2px solid var(--accent);
   font-weight: 600;
 }
-button.secondary, button.toggle {
+button.secondary, .button.secondary, button.toggle {
   background: transparent;
   color: var(--text);
   border: 2px solid var(--border);
@@ -76,7 +76,9 @@ button.toggle { margin-top: 0.5rem; }
 button.toggle[aria-pressed="true"] { border-width: 3px; font-weight: 600; }
 #forgot-button, #back-button { margin-top: 1.5rem; }
 
-input:focus-visible, button:focus-visible {
+.button { display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; user-select: none; -webkit-user-select: none; }
+
+input:focus-visible, button:focus-visible, .button:focus-visible {
   outline: 3px solid var(--focus);
   outline-offset: 2px;
 }
@@ -241,6 +243,9 @@ select:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
     border-bottom: 2px solid var(--border);
   }
   #site-menu { margin: 0; }
+  /* Blank space under the play screen, so a short page such as Enter word can still
+     scroll far enough to bring word entry above the iPhone keyboard (CG-26). */
+  #play-screen { padding-bottom: 50vh; }
   .menu-heading { display: none; }
   .site-menu-list { flex-direction: column; flex-wrap: nowrap; }
   .site-menu-list .nav-button { width: 100%; text-align: left; }

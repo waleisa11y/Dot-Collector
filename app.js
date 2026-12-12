@@ -596,6 +596,7 @@ function showResult(r, bank, typed, context = 'entry', { speak = true } = {}) {
   // The sound plays either way, just before the message is read (CG-12).
   playSound(resultSound(r));
   if (speak) announce(message);
+  keepWordEntryInView(); // the result changed the page (CG-26)
 }
 
 function isSignedOutError(error) {
@@ -766,6 +767,7 @@ document.addEventListener('focusin', (event) => {
   const el = event.target;
   if (!narrowScreen.matches || menuBar.hidden || !el.getBoundingClientRect) return;
   if (el.closest('#menu-bar, #menu-list, dialog')) return;
+  if (el.closest('#word-form')) return; // word entry has its own check below (CG-26)
   requestAnimationFrame(() => {
     const bar = menuBar.getBoundingClientRect();
     if (bar.top > 0.5) return; // the bar is still in its place in the page
@@ -777,6 +779,128 @@ const menuIsOpen = () => $('site-menu').classList.contains('open');
 // The Menu button is always in view on a narrow screen, so putting focus back on it
 // must not scroll the page: she stays where she was reading (CG-21).
 const focusMenuButton = () => $('menu-toggle').focus({ preventScroll: true });
+
+// ---------- Word entry stays in view with the keyboard open (CG-26) ----------
+// On iPhone, Safari sometimes leaves the Enter word field partly behind the keyboard,
+// and sometimes scrolls it almost off the top (debug log, December 10, 2026). So the
+// page checks for itself: the label, the field, Submit and Get hint must all be in the
+// part of the screen that can be seen, and if not, the page scrolls just enough.
+// Walei's choice, December 11, 2026: the buttons are kept in view with the field; when
+// they can't all fit, the label and the field win.
+// It checks when focus lands in word entry, when the visible part changes size (the
+// keyboard), and after a hint or a result changes the page. Scrolling alone never
+// starts a check, so VoiceOver can scroll to a result without being pulled back.
+// Focus never moves, the keyboard is left alone, and nothing is announced.
+const wordForm = $('word-form');
+const KEEP_MARGIN = 8;      // pixels left free around word entry
+const KEEP_QUIET_MS = 150;  // Safari must have been still this long before measuring
+const KEEP_CAP_MS = 700;    // but never wait longer than this
+const KEEP_MAX_MOVES = 3;   // corrections for one check, so it can't loop
+const keep = { timer: null, since: 0, movesLeft: 0, before: null };
+
+function keepWanted() {
+  const focused = document.activeElement;
+  return currentScreen === 'play-screen' && !wordForm.hidden && focused && wordForm.contains(focused) &&
+    !newWordDialog.open && !(narrowScreen.matches && menuIsOpen());
+}
+
+// How far to scroll so word entry is in view: 0 when it already is. Positions are
+// measured from the top of the page area, and the part that can be seen starts at the
+// visual viewport's offset, which is not 0 while the keyboard is open.
+function keepDistance() {
+  const vv = window.visualViewport;
+  let top = vv ? vv.offsetTop : 0;
+  const bottom = vv ? vv.offsetTop + vv.height : window.innerHeight;
+  if (narrowScreen.matches && !menuBar.hidden) {
+    const bar = menuBar.getBoundingClientRect(); // the Menu bar covers what is under it
+    if (bar.bottom > top && bar.top < bottom) top = bar.bottom;
+  }
+  top += KEEP_MARGIN;
+  const low = bottom - KEEP_MARGIN;
+  const blockTop = wordForm.querySelector('.field').getBoundingClientRect().top;
+  let blockBottom = wordForm.querySelector('.actions').getBoundingClientRect().bottom;
+  if (blockBottom - blockTop > low - top) blockBottom = $('word-input').getBoundingClientRect().bottom;
+  if (blockTop < top) return blockTop - top;                                   // too high: scroll up
+  if (blockBottom > low) return Math.min(blockBottom - low, blockTop - top);   // too low: scroll down
+  return 0;
+}
+
+function keepCheck() {
+  keep.timer = null;
+  if (!keepWanted()) return;
+  const vv = window.visualViewport;
+  const now = { y: window.scrollY, top: vv ? vv.offsetTop : 0 };
+  const distance = keepDistance();
+  if (Math.abs(distance) < 1) return;
+  // The last correction moved nothing: the page can't scroll any further, so stop.
+  if (keep.before && keep.before.y === now.y && keep.before.top === now.top) return;
+  if (keep.movesLeft <= 0) return;
+  keep.movesLeft -= 1;
+  keep.before = now;
+  window.scrollBy(0, distance);
+  keepWait();
+}
+
+function keepWait() {
+  clearTimeout(keep.timer);
+  keep.since = Date.now();
+  keep.timer = setTimeout(keepCheck, KEEP_QUIET_MS);
+}
+
+function keepWordEntryInView() {
+  if (!keepWanted()) return;
+  keep.movesLeft = KEEP_MAX_MOVES;
+  keep.before = null;
+  keepWait();
+}
+
+// While a check is waiting, any movement restarts the short wait, up to the cap.
+function keepMoved() {
+  if (keep.timer === null) return;
+  clearTimeout(keep.timer);
+  const waited = Date.now() - keep.since;
+  keep.timer = setTimeout(keepCheck, Math.max(0, Math.min(KEEP_QUIET_MS, KEEP_CAP_MS - waited)));
+}
+
+wordForm.addEventListener('focusin', keepWordEntryInView);
+
+// The keyboard stays open on Submit and Get hint (CG-26, Walei, December 11, 2026).
+// On iPhone the keyboard closes when the field loses focus, and
+// VoiceOver landing on anything that can take focus, such as a button, takes it. So
+// Submit and Get hint are plain elements with the button role, and while the on-screen
+// keyboard is open they can't take focus: VoiceOver can still land on them and press
+// them, and focus stays in the field. With the keyboard closed they take focus as
+// usual, so Tab on a hardware keyboard reaches them.
+const entryButtons = [$('word-submit'), $('get-hint')];
+function onScreenKeyboardOpen() {
+  const vv = window.visualViewport;
+  // Zooming in also makes the visible part smaller, so its height is taken at the
+  // zoom it has: a zoomed page on a Mac or an iPad is not mistaken for a keyboard.
+  return Boolean(vv) && document.documentElement.clientHeight - vv.height * vv.scale > 100;
+}
+function updateEntryButtons() {
+  const open = onScreenKeyboardOpen() && document.activeElement === $('word-input');
+  for (const b of entryButtons) {
+    if (open) b.removeAttribute('tabindex'); else b.setAttribute('tabindex', '0');
+  }
+}
+if (window.visualViewport) window.visualViewport.addEventListener('resize', updateEntryButtons);
+$('word-input').addEventListener('blur', () => setTimeout(updateEntryButtons, 0));
+$('word-submit').addEventListener('click', () => wordForm.requestSubmit());
+for (const b of entryButtons) {
+  b.addEventListener('keydown', (event) => {
+    if (event.key !== 'Enter' && event.key !== ' ') return;
+    event.preventDefault();
+    b.click();
+  });
+}
+window.addEventListener('scroll', keepMoved, { passive: true });
+if (window.visualViewport) {
+  window.visualViewport.addEventListener('resize', () => {
+    if (keep.timer === null) keepWordEntryInView(); else keepMoved();
+  });
+  window.visualViewport.addEventListener('scroll', keepMoved);
+}
 
 $('menu-toggle').addEventListener('click', () => setMenuOpen(!menuIsOpen()));
 
@@ -869,6 +993,7 @@ function renderPlay() {
   $('next-word').hidden = $('next-unfinished').hidden = !(hint && play.state === 'found');
   $('play-random').hidden = $('play-close').hidden = !(hint && play.state === 'no-picks');
   updateMenuCurrent(); // the kind of word can change without the screen changing
+  keepWordEntryInView(); // a new hint moves word entry down the page (CG-26)
 }
 
 function openPlay({ mode, session = null, announceText = '' }) {

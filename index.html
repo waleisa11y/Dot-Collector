@@ -5,9 +5,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Dot Collector</title>
-  <link rel="stylesheet" href="styles.css?v=2026-12-10e">
+  <link rel="stylesheet" href="styles.css?v=2026-12-11b">
   <script src="vendor/supabase-js-2.120.0.js" defer></script>
-  <script src="app.js?v=2026-12-10e" defer></script>
+  <script src="app.js?v=2026-12-11b" defer></script>
 </head>
 <body>
   <!-- Word results are read from here, as in Word Thread: assertive, read as a whole. -->
@@ -149,8 +149,11 @@
                  enterkeyhint="done" maxlength="40">
         </div>
         <div class="actions">
-          <button type="submit" class="primary">Submit</button>
-          <button type="button" id="get-hint" class="secondary" hidden>Get hint</button>
+          <!-- These two are not button elements (CG-26), so that VoiceOver landing on them
+               does not take focus out of the field and close the iPhone keyboard. app.js
+               gives them the keys and the pressing a button has. -->
+          <div role="button" id="word-submit" class="button primary" tabindex="0">Submit</div>
+          <div role="button" id="get-hint" class="button secondary" tabindex="0" hidden>Get hint</div>
         </div>
       </form>
 

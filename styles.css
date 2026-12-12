@@ -286,3 +286,11 @@ dialog {
 }
 dialog::backdrop { background: rgba(0, 0, 0, 0.6); }
 dialog h2 { margin-top: 0; }
+
+/* ---------- Home layout (CG-27) ---------- */
+
+/* Smaller gaps on Home only, so Enter word, Random word and Walei's pick are in view
+   when Home opens on Walei's iPhone 14 Pro (Walei, December 11, 2026). */
+#welcome-heading { margin-bottom: 0.5rem; }
+#welcome-screen #home-intro { margin: 0 0 0.75rem; }
+#welcome-screen fieldset.choice { margin-bottom: 0.75rem; }

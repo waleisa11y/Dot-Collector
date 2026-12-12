@@ -5,9 +5,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Dot Collector</title>
-  <link rel="stylesheet" href="styles.css?v=2026-12-11b">
+  <link rel="stylesheet" href="styles.css?v=2026-12-11c">
   <script src="vendor/supabase-js-2.120.0.js" defer></script>
-  <script src="app.js?v=2026-12-11b" defer></script>
+  <script src="app.js?v=2026-12-11c" defer></script>
 </head>
 <body>
   <!-- Word results are read from here, as in Word Thread: assertive, read as a whole. -->
@@ -109,8 +109,9 @@
     <div id="welcome-screen" hidden>
       <h2 id="welcome-heading" tabindex="-1">Home</h2>
       <p id="welcome-note" class="note" hidden></p>
-      <!-- The greeting, such as "Welcome, Cindy. ", is filled in from the account's first name. -->
-      <p id="home-intro"><span id="home-greeting"></span>Find the words hidden in your two braille puzzles. There are three ways to play: Enter word, Random word and Walei's pick. Unfinished words holds the hint words you haven't found yet.</p>
+      <!-- The greeting, such as "Welcome, Cindy.", is filled in from the account's first name.
+           The longer welcome text was removed in CG-27; it comes back as a welcome dialog in CG-29. -->
+      <p id="home-intro"><span id="home-greeting"></span></p>
 
       <fieldset class="choice" id="puzzle-group">
         <legend>Puzzle</legend>
@@ -118,13 +119,17 @@
         <label><input type="radio" name="puzzle" value="8cell"> 8-cell UEB</label>
       </fieldset>
 
-      <!-- The hint rating for the chosen puzzle (CG-11). -->
-      <p id="menu-rating" class="dots-progress"></p>
-
+      <!-- The three ways to play (CG-27): in view without scrolling when Home opens on iPhone. -->
       <div class="menu">
         <button type="button" id="menu-entry" class="menu-button" data-nav="entry">Enter word</button>
         <button type="button" id="menu-random" class="menu-button" data-nav="random">Random word</button>
         <button type="button" id="menu-pick" class="menu-button" data-nav="pick">Walei's pick</button>
+      </div>
+
+      <!-- The hint rating for the chosen puzzle (CG-11). -->
+      <p id="menu-rating" class="dots-progress"></p>
+
+      <div class="menu">
         <button type="button" id="menu-unfinished" class="menu-button" data-nav="unfinished">Unfinished words</button>
         <button type="button" id="dots-button" class="menu-button" data-nav="dots">Dots collected</button>
         <button type="button" id="menu-rules" class="menu-button" data-nav="rules">Rules</button>
